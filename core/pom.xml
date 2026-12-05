@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent><groupId>io.github.fludakit</groupId><artifactId>fluda-rest-parent</artifactId><version>1.0.0-SNAPSHOT</version></parent>
+    <artifactId>fluda-rest-core</artifactId><name>FluDa :: REST Client :: Core</name>
+    <description>Fluent REST client, portable HTTP connector, and optional JSON-B conversion.</description>
+    <dependencies>
+        <dependency><groupId>jakarta.json.bind</groupId><artifactId>jakarta.json.bind-api</artifactId><optional>true</optional></dependency>
+        <dependency><groupId>org.eclipse.yasson</groupId><artifactId>yasson</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    </dependencies>
+    <build><plugins><plugin>
+        <groupId>org.moditect</groupId><artifactId>moditect-maven-plugin</artifactId>
+        <executions><execution><id>add-module-info</id><phase>package</phase><goals><goal>add-module-info</goal></goals>
+            <configuration><module><moduleInfoSource><![CDATA[
+module fluda.rest.core {
+    requires java.net.http;
+    requires static jakarta.json.bind;
+    exports io.github.fludakit.rest;
+    exports io.github.fludakit.rest.connector;
+    exports io.github.fludakit.rest.converter;
+}
+            ]]></moduleInfoSource></module></configuration>
+        </execution></executions>
+    </plugin></plugins></build>
+</project>

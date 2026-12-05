@@ -1,0 +1,20 @@
+site_name: FluDa REST Client
+site_description: A fluent synchronous REST client for Java SE and CDI.
+site_url: https://fludakit.github.io/rest-client/
+repo_url: https://github.com/fludakit/rest-client
+repo_name: fludakit/rest-client
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.sections
+markdown_extensions:
+  - fenced_code
+  - tables
+  - admonition
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+  - Responses and Error Handling: responses.md
+  - Message Conversion: conversion.md
+  - Connectors and CDI: connectors-cdi.md
