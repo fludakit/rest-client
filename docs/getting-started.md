@@ -8,11 +8,11 @@ Add the core client:
 <dependency>
     <groupId>io.github.fludakit</groupId>
     <artifactId>fluda-rest-core</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>2026.11.0</version>
 </dependency>
 ```
 
-The project is currently a snapshot; run `sh ./mvnw install` (Windows: `.\mvnw.cmd install`) from a checkout to install it locally. The first stage contains `core` and `cdi`, with no `config` artifact.
+Run `sh ./mvnw install` (Windows: `.\mvnw.cmd install`) from a checkout to install this version locally. The first stage contains `core` and `cdi`, with no `config` artifact.
 
 For JSON in Java SE, also add `jakarta.json.bind:jakarta.json.bind-api:3.0.1` and `org.eclipse.yasson:yasson:3.0.5`. A Jakarta EE runtime normally supplies these APIs and a provider; use provided scope where appropriate.
 

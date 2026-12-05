@@ -29,7 +29,7 @@ Jakarta REST also supplies a client API, request builders, and message-body prov
 
 ## CDI
 
-Add `io.github.fludakit:fluda-rest-cdi:1.0.0-SNAPSHOT` to enable application-scoped production and disposal. No builder bean is required for defaults.
+Add `io.github.fludakit:fluda-rest-cdi:2026.11.0` to enable application-scoped production and disposal. No builder bean is required for defaults.
 
 ```java
 @Inject
