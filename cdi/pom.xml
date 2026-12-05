@@ -13,18 +13,38 @@
         <dependency><groupId>jakarta.json.bind</groupId><artifactId>jakarta.json.bind-api</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.eclipse.yasson</groupId><artifactId>yasson</artifactId><scope>test</scope></dependency>
     </dependencies>
-    <build><plugins><plugin>
-        <groupId>org.moditect</groupId><artifactId>moditect-maven-plugin</artifactId>
-        <executions><execution><id>add-module-info</id><phase>package</phase><goals><goal>add-module-info</goal></goals>
-            <configuration><module><moduleInfoSource><![CDATA[
-module fluda.rest.cdi {
-    requires transitive fluda.rest.core;
-    requires jakarta.cdi;
-    requires jakarta.inject;
-    exports io.github.fludakit.rest.cdi;
-    opens io.github.fludakit.rest.cdi;
-}
-            ]]></moduleInfoSource></module></configuration>
-        </execution></executions>
-    </plugin></plugins></build>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.moditect</groupId>
+                <artifactId>moditect-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-module-info</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>add-module-info</goal>
+                        </goals>
+                        <configuration>
+                            <module>
+                                <moduleInfo>
+                                    <name>fluda.rest.cdi</name>
+                                    <requires>
+                                        transitive fluda.rest.core;
+                                        *;
+                                    </requires>
+                                    <exports>
+                                        io.github.fludakit.rest.cdi;
+                                    </exports>
+                                    <opens>
+                                        io.github.fludakit.rest.cdi;
+                                    </opens>
+                                </moduleInfo>
+                            </module>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>
