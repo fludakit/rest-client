@@ -40,9 +40,15 @@ The first stage contains no `config` module or MicroProfile Config integration.
 
 ## Code style
 
-- Follow the surrounding code's style, using 4-space indentation and keeping lines within 120 columns where practical.
-- Prefer explicit imports, with one class per import.
+Formatting is driven by the committed [`.editorconfig`](.editorconfig) (including IntelliJ IDEA settings):
+
+- Use 4-space indentation, a 120-column maximum line width, and CRLF line endings.
+- Use explicit imports, with one class per import.
+- Import layout: project classes, then `java.**` / `javax.**` / `jakarta.**`, then static imports.
 - Keep formatting changes separate from functional changes.
+
+Use IntelliJ IDEA's **Reformat Code** action (which reads `.editorconfig`), or your editor's equivalent, before
+committing.
 
 Keep the core usable without CDI or JSON-B. Transport implementations exchange encoded HTTP messages;
 serialization belongs in message converters.
