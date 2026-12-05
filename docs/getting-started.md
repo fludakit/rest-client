@@ -1,6 +1,17 @@
-# Getting started
+# Getting Started
 
-## Dependencies
+This guide covers adding FluDa REST Client to your project, creating a client in Java SE or CDI, and sending your
+first request.
+
+## Requirements
+
+- JDK 21 or later.
+- A CDI-compatible runtime, such as Weld SE or a Jakarta EE runtime, when using the `cdi` module.
+- A JSON-B API and provider when using JSON conversion in Java SE. Plain text and byte arrays need neither.
+
+## Adding dependencies
+
+### Using the core `RestClient`
 
 Add the core client:
 
@@ -12,9 +23,30 @@ Add the core client:
 </dependency>
 ```
 
-Run `sh ./mvnw install` (Windows: `.\mvnw.cmd install`) from a checkout to install this version locally. The first stage contains `core` and `cdi`, with no `config` artifact.
+### Integrating with CDI
+
+For a CDI-managed client, add the CDI artifact, which depends on core:
+
+```xml
+<dependency>
+    <groupId>io.github.fludakit</groupId>
+    <artifactId>fluda-rest-cdi</artifactId>
+    <version>2026.11.0</version>
+</dependency>
+```
+
+All modules use the same version. Run `sh ./mvnw install` (Windows: `.\mvnw.cmd install`) from a checkout to
+install this version locally. The first stage contains `core` and `cdi`, with no `config` artifact.
+
+### Adding JSON conversion
 
 For JSON in Java SE, also add `jakarta.json.bind:jakarta.json.bind-api:3.0.1` and `org.eclipse.yasson:yasson:3.0.5`. A Jakarta EE runtime normally supplies these APIs and a provider; use provided scope where appropriate.
+
+Register the converter explicitly as shown in [message conversion](conversion.md#json-b).
+
+## Creating a `RestClient`
+
+### In a Java SE application
 
 Useful imports:
 
@@ -28,8 +60,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 ```
-
-## Requests
 
 ```java
 try (RestClient client = RestClient.builder()
@@ -46,12 +76,41 @@ try (RestClient client = RestClient.builder()
 }
 ```
 
+### In a CDI environment
+
+After adding `fluda-rest-cdi`, inject the application-scoped client:
+
+```java
+import io.github.fludakit.rest.RestClient;
+import jakarta.inject.Inject;
+
+@Inject
+RestClient client;
+```
+
+The CDI module supplies a default client and closes it when the application shuts down. See
+[connectors and CDI](connectors-cdi.md#cdi) to customize it with a builder bean.
+
+## Sending requests
+
 Entry points include `get`, `head`, `post`, `put`, `patch`, `delete`, `options`, and `method(String)`. Bodies can be strings, bytes, or values supported by a registered converter.
+
+### URI variables
 
 URI variables are encoded as data, including reserved characters and percent signs. Supply a `URI` directly for a pre-encoded URI. Relative paths use standard `URI.resolve` behavior: a base ending in `/v1/` plus `pets` becomes `/v1/pets`; `/pets` replaces the base path, and a base ending in `/v1` treats `v1` as the final replaceable segment. An absolute request URI overrides the base.
 
+### Headers
+
 Headers are case-insensitive and multi-valued. Request values replace matching defaults; repeated `header` calls append request values. `contentType` and `accept` set representation headers directly.
+
+### Execution and timeouts
 
 `retrieve()` only builds a specification. A terminal method sends one request; invoking another terminal method sends a new request. Reuse clients across threads, but keep builders and request specifications local. Avoid mutating request body objects while a request is executing.
 
 The default transport imposes no request timeout and does not follow redirects. A configured timeout must be positive. Configure connection timeout, TLS, proxy, and authentication on a supplied JDK HTTP client; see [connectors](connectors-cdi.md).
+
+## Next steps
+
+See [responses and error handling](responses.md) for typed bodies and status handlers. Explore
+[message conversion](conversion.md) for JSON-B and custom converters, or [connectors and CDI](connectors-cdi.md)
+for transport customization and managed clients.
