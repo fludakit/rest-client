@@ -11,7 +11,7 @@
         <developerConnection>scm:git:ssh://git@github.com/fludakit/rest-client.git</developerConnection>
         <url>https://github.com/fludakit/rest-client</url><tag>HEAD</tag></scm>
     <modules><module>core</module><module>cdi</module></modules>
-    <properties><yasson.version>3.0.5</yasson.version></properties>
+    <properties><yasson.version>3.0.6</yasson.version></properties>
     <dependencyManagement><dependencies>
         <dependency><groupId>io.github.fludakit</groupId><artifactId>fluda-rest-core</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>io.github.fludakit</groupId><artifactId>fluda-rest-cdi</artifactId><version>${project.version}</version></dependency>
