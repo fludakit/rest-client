@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent><groupId>io.github.fludakit</groupId><artifactId>fludakit-parent</artifactId><version>2026.11.0</version><relativePath/></parent>
+    <artifactId>fluda-rest-parent</artifactId><version>2026.11.0</version><packaging>pom</packaging>
+    <name>FluDa :: REST Client</name>
+    <description>A portable fluent synchronous REST client for Java SE and CDI.</description>
+    <url>https://github.com/fludakit/rest-client</url>
+    <scm><connection>scm:git:https://github.com/fludakit/rest-client.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/fludakit/rest-client.git</developerConnection>
+        <url>https://github.com/fludakit/rest-client</url><tag>HEAD</tag></scm>
+    <modules><module>core</module><module>cdi</module></modules>
+    <properties><yasson.version>3.0.5</yasson.version></properties>
+    <dependencyManagement><dependencies>
+        <dependency><groupId>io.github.fludakit</groupId><artifactId>fluda-rest-core</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>io.github.fludakit</groupId><artifactId>fluda-rest-cdi</artifactId><version>${project.version}</version></dependency>
+        <dependency><groupId>org.eclipse.yasson</groupId><artifactId>yasson</artifactId><version>${yasson.version}</version></dependency>
+    </dependencies></dependencyManagement>
+    <distributionManagement><repository><id>github</id><name>GitHub Packages</name>
+        <url>https://maven.pkg.github.com/fludakit/rest-client</url></repository></distributionManagement>
+</project>

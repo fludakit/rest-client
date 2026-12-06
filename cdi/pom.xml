@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent><groupId>io.github.fludakit</groupId><artifactId>fluda-rest-parent</artifactId><version>2026.11.0</version></parent>
+    <artifactId>fluda-rest-cdi</artifactId><name>FluDa :: REST Client :: CDI</name>
+    <description>CDI production and disposal of the fluent REST client.</description>
+    <dependencies>
+        <dependency><groupId>io.github.fludakit</groupId><artifactId>fluda-rest-core</artifactId></dependency>
+        <dependency><groupId>jakarta.enterprise</groupId><artifactId>jakarta.enterprise.cdi-api</artifactId><scope>provided</scope></dependency>
+        <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.jboss.weld</groupId><artifactId>weld-junit5</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>jakarta.json.bind</groupId><artifactId>jakarta.json.bind-api</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.eclipse.yasson</groupId><artifactId>yasson</artifactId><scope>test</scope></dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.moditect</groupId>
+                <artifactId>moditect-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-module-info</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>add-module-info</goal>
+                        </goals>
+                        <configuration>
+                            <module>
+                                <moduleInfo>
+                                    <name>fluda.rest.cdi</name>
+                                    <requires>
+                                        transitive fluda.rest.core;
+                                        *;
+                                    </requires>
+                                    <exports>
+                                        io.github.fludakit.rest.cdi;
+                                    </exports>
+                                    <opens>
+                                        io.github.fludakit.rest.cdi;
+                                    </opens>
+                                </moduleInfo>
+                            </module>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
