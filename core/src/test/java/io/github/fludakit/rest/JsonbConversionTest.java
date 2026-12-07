@@ -4,8 +4,9 @@ import io.github.fludakit.rest.converter.HttpInputMessage;
 import io.github.fludakit.rest.converter.HttpMessageConverter;
 import io.github.fludakit.rest.converter.HttpOutputMessage;
 import io.github.fludakit.rest.converter.JsonbHttpMessageConverter;
-import jakarta.json.bind.Jsonb;
-import jakarta.json.bind.JsonbBuilder;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
@@ -13,25 +14,42 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
+import jakarta.json.bind.Jsonb;
+import jakarta.json.bind.JsonbBuilder;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JsonbConversionTest {
+
     public static class Pet {
         public String name;
-        public Pet() { }
-        Pet(String name) { this.name = name; }
+
+        public Pet() {
+        }
+
+        Pet(String name) {
+            this.name = name;
+        }
     }
+
     static class Declarations {
         List<Pet> pets;
         Map<String, List<Pet>> groups;
     }
+
     private RestClient client(RestClientTest.RecordingConnector connector, Jsonb jsonb) {
         return RestClient.builder().baseUrl("https://example.test/").connector(connector)
                 .messageConverters(converters -> converters.add(new JsonbHttpMessageConverter(jsonb))).build();
     }
 
-    @Test void decodesObjectsListsAndNestedDeclaredTypes() throws Exception {
+    @Test
+    void decodesObjectsListsAndNestedDeclaredTypes() throws Exception {
         var connector = new RestClientTest.RecordingConnector();
         try (var jsonb = JsonbBuilder.create(); var client = client(connector, jsonb)) {
             connector.response = RestClientTest.response(200, "application/json", "{\"name\":\"Milo\"}");
@@ -50,7 +68,8 @@ class JsonbConversionTest {
         }
     }
 
-    @Test void encodesObjectsAndListsWithDeclaredTypes() throws Exception {
+    @Test
+    void encodesObjectsAndListsWithDeclaredTypes() throws Exception {
         var connector = new RestClientTest.RecordingConnector();
         try (var jsonb = JsonbBuilder.create(); var client = client(connector, jsonb)) {
             client.post().uri("pets").body(new Pet("Milo")).retrieve().toBodilessEntity();
@@ -66,27 +85,45 @@ class JsonbConversionTest {
         }
     }
 
-    @Test void preservesRawStringsAndAllowsExplicitConverterReordering() throws Exception {
+    @Test
+    void preservesRawStringsAndAllowsExplicitConverterReordering() throws Exception {
         var connector = new RestClientTest.RecordingConnector();
         connector.response = RestClientTest.response(200, "application/json", "\"hello\"");
         try (var jsonb = JsonbBuilder.create(); var client = client(connector, jsonb)) {
             assertEquals("\"hello\"", client.get().uri("/").retrieve().body(String.class));
-            assertArrayEquals("\"hello\"".getBytes(StandardCharsets.UTF_8), client.get().uri("/").retrieve().body(byte[].class));
+            assertArrayEquals("\"hello\"".getBytes(StandardCharsets.UTF_8),
+                    client.get().uri("/").retrieve().body(byte[].class));
             try (var reordered = RestClient.builder().baseUrl("https://example.test/").connector(connector)
-                    .messageConverters(converters -> converters.addFirst(new JsonbHttpMessageConverter(jsonb))).build()) {
+                    .messageConverters(converters -> converters.addFirst(new JsonbHttpMessageConverter(jsonb)))
+                    .build()) {
                 assertEquals("hello", reordered.get().uri("/").retrieve().body(String.class));
             }
         }
     }
 
-    @Test void exposesHeadersAndDeclaredTypeToCustomConverters() throws Exception {
+    @Test
+    void exposesHeadersAndDeclaredTypeToCustomConverters() throws Exception {
         Type type = Declarations.class.getDeclaredField("pets").getGenericType();
         var seen = new AtomicReference<Type>();
         HttpMessageConverter custom = new HttpMessageConverter() {
-            public boolean canRead(Type target, MediaType media) { return target.equals(type); }
-            public Object read(Type target, HttpInputMessage input) { seen.set(target); return List.of(new Pet("custom")); }
-            public boolean canWrite(Type target, MediaType media) { return target.equals(type); }
-            public void write(Object value, Type target, HttpOutputMessage output) throws java.io.IOException {
+            @Override
+            public boolean canRead(Type target, MediaType media) {
+                return target.equals(type);
+            }
+
+            @Override
+            public Object read(Type target, HttpInputMessage input) {
+                seen.set(target);
+                return List.of(new Pet("custom"));
+            }
+
+            @Override
+            public boolean canWrite(Type target, MediaType media) {
+                return target.equals(type);
+            }
+
+            @Override
+            public void write(Object value, Type target, HttpOutputMessage output) throws IOException {
                 seen.set(target);
                 output.header("X-Converter", "custom");
                 output.body().write("custom".getBytes(StandardCharsets.UTF_8));
@@ -102,7 +139,8 @@ class JsonbConversionTest {
         }
     }
 
-    @Test void reportsMalformedJsonAndUnsupportedConversions() throws Exception {
+    @Test
+    void reportsMalformedJsonAndUnsupportedConversions() throws Exception {
         var connector = new RestClientTest.RecordingConnector();
         connector.response = RestClientTest.response(200, "application/json", "{broken");
         try (var jsonb = JsonbBuilder.create(); var client = client(connector, jsonb)) {
@@ -119,10 +157,16 @@ class JsonbConversionTest {
         }
     }
 
-    @Test void jsonbConverterLeavesBorrowedJsonbOpenAndOwnedConverterCloses() throws Exception {
+    @Test
+    void jsonbConverterLeavesBorrowedJsonbOpenAndOwnedConverterCloses() throws Exception {
         var closed = new AtomicBoolean();
         Jsonb borrowed = (Jsonb) Proxy.newProxyInstance(Jsonb.class.getClassLoader(), new Class<?>[]{Jsonb.class},
-                (proxy, method, args) -> { if (method.getName().equals("close")) closed.set(true); return null; });
+                (proxy, method, args) -> {
+                    if (method.getName().equals("close")) {
+                        closed.set(true);
+                    }
+                    return null;
+                });
         new JsonbHttpMessageConverter(borrowed).close();
         assertFalse(closed.get());
         var owned = new JsonbHttpMessageConverter();
@@ -133,9 +177,11 @@ class JsonbConversionTest {
         try (var jsonb = JsonbBuilder.create()) {
             var converter = new JsonbHttpMessageConverter(jsonb);
             var connector = new RestClientTest.RecordingConnector();
-            var client = RestClient.builder().connector(connector).messageConverters(list -> list.add(converter)).build();
+            var client = RestClient.builder().connector(connector)
+                    .messageConverters(list -> list.add(converter)).build();
             client.close();
-            assertNotNull(converter.read(Pet.class, new HttpInputMessage(HttpHeaders.empty(), "{}".getBytes(StandardCharsets.UTF_8))));
+            assertNotNull(converter.read(Pet.class,
+                    new HttpInputMessage(HttpHeaders.empty(), "{}".getBytes(StandardCharsets.UTF_8))));
         }
     }
 }

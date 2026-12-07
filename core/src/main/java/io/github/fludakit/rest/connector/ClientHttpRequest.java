@@ -1,12 +1,31 @@
 package io.github.fludakit.rest.connector;
 
 import io.github.fludakit.rest.HttpHeaders;
+
 import java.net.URI;
 import java.time.Duration;
 import java.util.Objects;
 
-/** Fully encoded request; null timeout means no request timeout. */
+/**
+ * Fully encoded request. A null timeout means no request timeout.
+ *
+ * @param method HTTP method token
+ * @param uri absolute HTTP(S) URI without a fragment
+ * @param headers request headers
+ * @param body encoded body; the accessor returns a copy
+ * @param timeout positive request timeout, or {@code null}
+ */
 public record ClientHttpRequest(String method, URI uri, HttpHeaders headers, byte[] body, Duration timeout) {
+
+    /**
+     * Validates the method, URI, headers, body, and timeout, and copies the body.
+     *
+     * @param method HTTP method token
+     * @param uri absolute HTTP(S) URI
+     * @param headers request headers
+     * @param body encoded body
+     * @param timeout positive request timeout, or {@code null}
+     */
     public ClientHttpRequest {
         if (method == null || !method.matches("[!#$%&'*+.^_`|~0-9A-Za-z-]+")) {
             throw new IllegalArgumentException("Invalid HTTP method: " + method);
@@ -22,5 +41,12 @@ public record ClientHttpRequest(String method, URI uri, HttpHeaders headers, byt
             throw new IllegalArgumentException("timeout must be positive");
         }
     }
-    @Override public byte[] body() { return body.clone(); }
+
+    /**
+     * @return a copy of the encoded body
+     */
+    @Override
+    public byte[] body() {
+        return body.clone();
+    }
 }
