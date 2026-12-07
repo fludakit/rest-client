@@ -4,17 +4,20 @@ import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.HttpClientConnector;
 import io.github.fludakit.rest.converter.HttpMessageConverter;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 
 /**
  * Fluent synchronous REST client. Built clients are shareable when supplied extensions are
  * thread-safe. Builders and request specifications are not thread-safe. Request bodies are
- * buffered. Response converters read from the transport stream; requesting
+ * buffered by default; {@link RequestSpec#streamBody(Supplier)} supports streamed uploads.
+ * Response converters read from the transport stream; requesting
  * {@link java.io.InputStream} transfers ownership of the live response body to the caller.
  *
  * <pre>{@code
@@ -264,6 +267,24 @@ public interface RestClient extends AutoCloseable {
          * @return this specification
          */
         RequestSpec body(Object body, Class<?> declaredType);
+
+        /**
+         * Sets a request body supplied as a stream. The supplier must return a fresh stream for
+         * each send attempt; the connector closes each stream after sending.
+         *
+         * @param bodySupplier opens the request body stream
+         * @return this specification
+         */
+        RequestSpec streamBody(Supplier<? extends InputStream> bodySupplier);
+
+        /**
+         * Sets a request body supplied as a stream with a known exact length.
+         *
+         * @param bodySupplier opens the request body stream
+         * @param contentLength exact number of bytes produced by each stream, including zero
+         * @return this specification
+         */
+        RequestSpec streamBody(Supplier<? extends InputStream> bodySupplier, long contentLength);
 
         /**
          * Sets the request body and its parameterized type for message converters.

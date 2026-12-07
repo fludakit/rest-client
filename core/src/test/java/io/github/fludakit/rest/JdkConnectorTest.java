@@ -7,6 +7,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
@@ -16,11 +17,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -28,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JdkConnectorTest {
 
@@ -36,6 +40,8 @@ class JdkConnectorTest {
     private String base;
     private final AtomicReference<String> received = new AtomicReference<>();
     private final CountDownLatch release = new CountDownLatch(1);
+    private final CountDownLatch uploadRelease = new CountDownLatch(1);
+    private final CountDownLatch uploadFirstChunk = new CountDownLatch(1);
 
     @BeforeEach
     void start() throws Exception {
@@ -93,6 +99,16 @@ class JdkConnectorTest {
                 }
             }
         });
+        server.createContext("/upload-stream", exchange -> {
+            try (exchange) {
+                byte[] first = exchange.getRequestBody().readNBytes(5);
+                received.set(new String(first, StandardCharsets.UTF_8));
+                uploadFirstChunk.countDown();
+                byte[] remainder = exchange.getRequestBody().readAllBytes();
+                received.set(received.get() + new String(remainder, StandardCharsets.UTF_8));
+                exchange.sendResponseHeaders(204, -1);
+            }
+        });
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
     }
@@ -100,6 +116,7 @@ class JdkConnectorTest {
     @AfterEach
     void stop() {
         release.countDown();
+        uploadRelease.countDown();
         if (server != null) {
             server.stop(0);
         }
@@ -150,6 +167,124 @@ class JdkConnectorTest {
             } finally {
                 release.countDown();
             }
+        }
+    }
+
+    @Test
+    void streamsRequestBodyBeforeTheSupplierFinishesProducingIt() throws Exception {
+        byte[] prefix = new byte[64 * 1024];
+        Arrays.fill(prefix, (byte) 'a');
+        byte[] suffix = "-second".getBytes(StandardCharsets.UTF_8);
+        var sourceClosed = new AtomicBoolean();
+        InputStream source = new InputStream() {
+            private int position;
+
+            @Override
+            public int read() throws IOException {
+                if (position == prefix.length) {
+                    awaitUploadRelease();
+                }
+                if (position == prefix.length + suffix.length) {
+                    return -1;
+                }
+                return position < prefix.length
+                        ? prefix[position++] & 0xff
+                        : suffix[position++ - prefix.length] & 0xff;
+            }
+
+            @Override
+            public int read(byte[] bytes, int offset, int length) throws IOException {
+                if (length == 0) {
+                    return 0;
+                }
+                if (position == prefix.length) {
+                    awaitUploadRelease();
+                }
+                if (position == prefix.length + suffix.length) {
+                    return -1;
+                }
+                byte[] current = position < prefix.length ? prefix : suffix;
+                int currentOffset = position < prefix.length ? position : position - prefix.length;
+                int count = Math.min(length, current.length - currentOffset);
+                System.arraycopy(current, currentOffset, bytes, offset, count);
+                position += count;
+                return count;
+            }
+
+            private void awaitUploadRelease() throws IOException {
+                try {
+                    uploadRelease.await();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Upload interrupted", exception);
+                }
+            }
+
+            @Override
+            public void close() {
+                sourceClosed.set(true);
+            }
+        };
+        try (var client = RestClient.builder().baseUrl(base).build();
+             var sender = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                var upload = sender.submit(() -> client.post().uri("upload-stream")
+                        .streamBody(() -> source)
+                        .retrieve().toBodilessEntity());
+                assertTrue(uploadFirstChunk.await(3, TimeUnit.SECONDS));
+                assertEquals("aaaaa", received.get());
+                uploadRelease.countDown();
+                upload.get(3, TimeUnit.SECONDS);
+                assertTrue(received.get().endsWith("-second"));
+                assertEquals(prefix.length + suffix.length, received.get().length());
+                assertTrue(sourceClosed.get());
+            } finally {
+                uploadRelease.countDown();
+            }
+        }
+    }
+
+    @Test
+    void streamsRequestBodyWithUnknownLength() {
+        try (var client = RestClient.builder().baseUrl(base).build()) {
+            client.post().uri("echo")
+                    .streamBody(() -> new ByteArrayInputStream("streamed".getBytes(StandardCharsets.UTF_8)))
+                    .retrieve().toBodilessEntity();
+            assertEquals("POST:streamed", received.get());
+        }
+    }
+
+    @Test
+    void streamsRequestBodyWithKnownLength() {
+        byte[] body = "known-length".getBytes(StandardCharsets.UTF_8);
+        try (var client = RestClient.builder().baseUrl(base).build()) {
+            client.post().uri("echo")
+                    .streamBody(() -> new ByteArrayInputStream(body), body.length)
+                    .retrieve().toBodilessEntity();
+            assertEquals("POST:known-length", received.get());
+        }
+    }
+
+    @Test
+    void reportsStreamingRequestReadFailuresAndClosesTheStream() {
+        var sourceClosed = new AtomicBoolean();
+        InputStream source = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("source failed");
+            }
+
+            @Override
+            public void close() {
+                sourceClosed.set(true);
+            }
+        };
+        try (var client = RestClient.builder().baseUrl(base).build()) {
+            var failure = assertThrows(RestClientException.class, () -> client.post().uri("echo")
+                    .streamBody(() -> source)
+                    .retrieve().toBodilessEntity());
+            assertEquals(RestClientException.Code.TRANSPORT, failure.getCode());
+            assertTrue(sourceClosed.get());
         }
     }
 

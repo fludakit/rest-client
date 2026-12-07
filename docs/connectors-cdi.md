@@ -21,7 +21,7 @@ Import `java.net.http.HttpClient` and `io.github.fludakit.rest.connector.JdkHttp
 
 ## Portable transports
 
-Implement `HttpClientConnector.execute(ClientHttpRequest)` to return `ClientHttpResponse` for buffered use. The default `executeStreaming` adapts that response to a stream; connectors that support live bodies should override it and return `StreamingClientHttpResponse`. The response owns the stream and closes it when closed. Headers use FluDa's transport-neutral `HttpHeaders`; there are no JDK-specific request/response types in this contract.
+Implement `HttpClientConnector.execute(ClientHttpRequest)` to return `ClientHttpResponse` for buffered use. The default `executeStreaming` adapts that response to a stream; connectors that support live response bodies should override it and return `StreamingClientHttpResponse`. The response owns the stream and closes it when closed. For request streaming, call `ClientHttpRequest.bodyStream()` and close the returned stream after sending; calling `body()` intentionally materializes it. Headers use FluDa's transport-neutral `HttpHeaders`; there are no JDK-specific request/response types in this contract.
 
 The request contains method, absolute HTTP(S) URI, headers, encoded bytes, and optional request timeout. Implementations must honor the timeout when present, support concurrent requests, buffer the response, and release per-request resources before returning. Throw `IOException` for I/O failures, `HttpTimeoutException` for timeout failures, and `InterruptedException` for interrupted operations. Converter selection belongs in the fluent client, not the transport.
 

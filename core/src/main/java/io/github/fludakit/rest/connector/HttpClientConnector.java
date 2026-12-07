@@ -10,7 +10,9 @@ import java.io.IOException;
 public interface HttpClientConnector extends AutoCloseable {
 
     /**
-     * Executes one request and returns a fully buffered response.
+     * Executes one request and returns a fully buffered response. Calling
+     * {@link ClientHttpRequest#body()} materializes a streaming request body; connectors that
+     * support streaming should read it through {@link ClientHttpRequest#bodyStream()}.
      *
      * @param request encoded request
      * @return buffered response
