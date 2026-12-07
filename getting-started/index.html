@@ -820,7 +820,7 @@ first request.</p>
 <div class="language-xml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">&lt;dependency&gt;</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span><span class="nt">&lt;groupId&gt;</span>io.github.fludakit<span class="nt">&lt;/groupId&gt;</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="nt">&lt;artifactId&gt;</span>fluda-rest-core<span class="nt">&lt;/artifactId&gt;</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="nt">&lt;version&gt;</span>2026.11.0<span class="nt">&lt;/version&gt;</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">    </span><span class="nt">&lt;version&gt;</span>1.0.0-SNAPSHOT<span class="nt">&lt;/version&gt;</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nt">&lt;/dependency&gt;</span>
 </span></code></pre></div>
 <h3 id="integrating-with-cdi">Integrating with CDI<a class="headerlink" href="#integrating-with-cdi" title="Permanent link">&para;</a></h3>
@@ -828,13 +828,13 @@ first request.</p>
 <div class="language-xml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">&lt;dependency&gt;</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="nt">&lt;groupId&gt;</span>io.github.fludakit<span class="nt">&lt;/groupId&gt;</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">&lt;artifactId&gt;</span>fluda-rest-cdi<span class="nt">&lt;/artifactId&gt;</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">&lt;version&gt;</span>2026.11.0<span class="nt">&lt;/version&gt;</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">&lt;version&gt;</span>1.0.0-SNAPSHOT<span class="nt">&lt;/version&gt;</span>
 </span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="nt">&lt;/dependency&gt;</span>
 </span></code></pre></div>
 <p>All modules use the same version. Run <code>sh ./mvnw install</code> (Windows: <code>.\mvnw.cmd install</code>) from a checkout to
 install this version locally. The first stage contains <code>core</code> and <code>cdi</code>, with no <code>config</code> artifact.</p>
 <h3 id="adding-json-conversion">Adding JSON conversion<a class="headerlink" href="#adding-json-conversion" title="Permanent link">&para;</a></h3>
-<p>For JSON in Java SE, also add <code>jakarta.json.bind:jakarta.json.bind-api:3.0.1</code> and <code>org.eclipse.yasson:yasson:3.0.5</code>. A Jakarta EE runtime normally supplies these APIs and a provider; use provided scope where appropriate.</p>
+<p>For JSON in Java SE, also add <code>jakarta.json.bind:jakarta.json.bind-api:3.0.1</code> and <code>org.eclipse.yasson:yasson:3.0.6</code>. A Jakarta EE runtime normally supplies these APIs and a provider; use provided scope where appropriate.</p>
 <p>Register the converter explicitly as shown in <a href="../conversion/#json-b">message conversion</a>.</p>
 <h2 id="creating-a-restclient">Creating a <code>RestClient</code><a class="headerlink" href="#creating-a-restclient" title="Permanent link">&para;</a></h2>
 <h3 id="in-a-java-se-application">In a Java SE application<a class="headerlink" href="#in-a-java-se-application" title="Permanent link">&para;</a></h3>
@@ -870,7 +870,7 @@ install this version locally. The first stage contains <code>core</code> and <co
 </span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">RestClient</span><span class="w"> </span><span class="n">client</span><span class="p">;</span>
 </span></code></pre></div>
 <p>The CDI module supplies a default client and closes it when the application shuts down. See
-<a href="../connectors-cdi/#cdi">connectors and CDI</a> to customize it with a builder bean.</p>
+<a href="../connectors-cdi/#cdi">connectors and CDI</a> to customize it with <code>RestClientCustomizer</code> beans or one builder bean.</p>
 <h2 id="sending-requests">Sending requests<a class="headerlink" href="#sending-requests" title="Permanent link">&para;</a></h2>
 <p>Entry points include <code>get</code>, <code>head</code>, <code>post</code>, <code>put</code>, <code>patch</code>, <code>delete</code>, <code>options</code>, and <code>method(String)</code>. Bodies can be strings, bytes, or values supported by a registered converter.</p>
 <h3 id="uri-variables">URI variables<a class="headerlink" href="#uri-variables" title="Permanent link">&para;</a></h3>
@@ -906,7 +906,7 @@ for transport customization and managed clients.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 11:33:16 UTC">December 5, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 07:50:23 UTC">December 7, 2026</span>
   </span>
 
     
