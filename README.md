@@ -7,7 +7,7 @@ A fluent synchronous REST client for Java 21+, with a portable HTTP connector an
 ## Modules
 
 - `fluda-rest-core`: fluent requests, `ResponseEntity<T>`, message converters, and the default JDK HTTP connector.
-- `fluda-rest-cdi`: application-scoped client production and disposal.
+- `fluda-rest-cdi`: application-scoped client production, `RestClientCustomizer` beans, and disposal.
 
 There is no configuration module or MicroProfile Config dependency in this first stage.
 

@@ -19,7 +19,7 @@ Add the core client:
 <dependency>
     <groupId>io.github.fludakit</groupId>
     <artifactId>fluda-rest-core</artifactId>
-    <version>2026.11.0</version>
+    <version>1.0.0-SNAPSHOT</version>
 </dependency>
 ```
 
@@ -31,7 +31,7 @@ For a CDI-managed client, add the CDI artifact, which depends on core:
 <dependency>
     <groupId>io.github.fludakit</groupId>
     <artifactId>fluda-rest-cdi</artifactId>
-    <version>2026.11.0</version>
+    <version>1.0.0-SNAPSHOT</version>
 </dependency>
 ```
 
@@ -40,7 +40,7 @@ install this version locally. The first stage contains `core` and `cdi`, with no
 
 ### Adding JSON conversion
 
-For JSON in Java SE, also add `jakarta.json.bind:jakarta.json.bind-api:3.0.1` and `org.eclipse.yasson:yasson:3.0.5`. A Jakarta EE runtime normally supplies these APIs and a provider; use provided scope where appropriate.
+For JSON in Java SE, also add `jakarta.json.bind:jakarta.json.bind-api:3.0.1` and `org.eclipse.yasson:yasson:3.0.6`. A Jakarta EE runtime normally supplies these APIs and a provider; use provided scope where appropriate.
 
 Register the converter explicitly as shown in [message conversion](conversion.md#json-b).
 
@@ -89,7 +89,7 @@ RestClient client;
 ```
 
 The CDI module supplies a default client and closes it when the application shuts down. See
-[connectors and CDI](connectors-cdi.md#cdi) to customize it with a builder bean.
+[connectors and CDI](connectors-cdi.md#cdi) to customize it with `RestClientCustomizer` beans or one builder bean.
 
 ## Sending requests
 

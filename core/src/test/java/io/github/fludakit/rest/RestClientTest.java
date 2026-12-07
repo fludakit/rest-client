@@ -3,7 +3,8 @@ package io.github.fludakit.rest;
 import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.ClientHttpResponse;
 import io.github.fludakit.rest.connector.HttpClientConnector;
-import io.github.fludakit.rest.converter.StringHttpMessageConverter;
+import org.junit.jupiter.api.Test;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
@@ -13,26 +14,48 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RestClientTest {
+
     static class RecordingConnector implements HttpClientConnector {
+
         final List<ClientHttpRequest> requests = new ArrayList<>();
         ClientHttpResponse response = response(200, "text/plain", "hello");
         boolean closed;
-        @Override public ClientHttpResponse execute(ClientHttpRequest request) { requests.add(request); return response; }
-        @Override public void close() { closed = true; }
+
+        @Override
+        public ClientHttpResponse execute(ClientHttpRequest request) {
+            requests.add(request);
+            return response;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
     }
+
     static ClientHttpResponse response(int status, String contentType, String body) {
-        return new ClientHttpResponse(status, new HttpHeaders(Map.of("Content-Type", List.of(contentType))), body.getBytes(StandardCharsets.UTF_8));
+        return new ClientHttpResponse(status, new HttpHeaders(Map.of("Content-Type", List.of(contentType))),
+                body.getBytes(StandardCharsets.UTF_8));
     }
+
     static RestClient client(HttpClientConnector connector) {
         return RestClient.builder().baseUrl("https://example.test/api/").connector(connector).build();
     }
 
-    @Test void defersExecutionAndEachTerminalSendsOneRequest() {
+    @Test
+    void defersExecutionAndEachTerminalSendsOneRequest() {
         var connector = new RecordingConnector();
         try (var client = client(connector)) {
             var response = client.get().uri("pets").retrieve();
@@ -45,11 +68,13 @@ class RestClientTest {
         assertFalse(connector.closed);
     }
 
-    @Test void expandsVariablesWithoutLeakingReservedCharacters() {
+    @Test
+    void expandsVariablesWithoutLeakingReservedCharacters() {
         var connector = new RecordingConnector();
         try (var client = client(connector)) {
             client.get().uri("pets/{id}?q={q}", Map.of("id", "a/b", "q", "茶 &+")).retrieve().toBodilessEntity();
-            assertEquals("https://example.test/api/pets/a%2Fb?q=%E8%8C%B6%20%26%2B", connector.requests.getLast().uri().toString());
+            assertEquals("https://example.test/api/pets/a%2Fb?q=%E8%8C%B6%20%26%2B",
+                    connector.requests.getLast().uri().toString());
             client.get().uri("pets/{id}", "a%2Fb").retrieve().toBodilessEntity();
             assertTrue(connector.requests.getLast().uri().toString().endsWith("a%252Fb"));
             client.get().uri(URI.create("https://other.test/path")).retrieve().toBodilessEntity();
@@ -59,7 +84,8 @@ class RestClientTest {
         }
     }
 
-    @Test void copiesBuilderSettingsAndIsolatesRequests() {
+    @Test
+    void copiesBuilderSettingsAndIsolatesRequests() {
         var connector = new RecordingConnector();
         var builder = RestClient.builder().baseUrl("https://example.test/").connector(connector)
                 .defaultHeader("X-Tag", "default").requestTimeout(Duration.ofSeconds(10));
@@ -80,14 +106,19 @@ class RestClientTest {
         }
     }
 
-    @Test void handlesStatusInRequestThenDefaultOrderAndPreservesErrors() {
+    @Test
+    void handlesStatusInRequestThenDefaultOrderAndPreservesErrors() {
         var connector = new RecordingConnector();
         connector.response = response(422, "text/plain", "invalid");
         var handled = new AtomicInteger();
         try (var client = RestClient.builder().baseUrl("https://example.test/").connector(connector)
-                .defaultStatusHandler(s -> s >= 400, (request, response) -> handled.addAndGet(10)).build()) {
-            assertEquals("invalid", client.get().uri("/").retrieve().onStatus(s -> s == 422,
-                    (request, response) -> { handled.incrementAndGet(); assertEquals("invalid", response.body(String.class)); })
+                .defaultStatusHandler(status -> status >= 400, (request, response) -> handled.addAndGet(10))
+                .build()) {
+            assertEquals("invalid", client.get().uri("/").retrieve()
+                    .onStatus(status -> status == 422, (request, response) -> {
+                        handled.incrementAndGet();
+                        assertEquals("invalid", response.body(String.class));
+                    })
                     .body(String.class));
             assertEquals(1, handled.get());
             client.get().uri("/").retrieve().toBodilessEntity();
@@ -97,7 +128,8 @@ class RestClientTest {
             assertEquals(11, handled.get());
         }
         try (var client = client(connector)) {
-            var failure = assertThrows(RestClientException.class, () -> client.get().uri("/").retrieve().toBodilessEntity());
+            var failure = assertThrows(RestClientException.class,
+                    () -> client.get().uri("/").retrieve().toBodilessEntity());
             assertEquals(RestClientException.Code.HTTP_STATUS, failure.getCode());
             assertEquals(422, failure.getResponse().statusCode());
             failure.getResponse().body()[0] = 0;
@@ -105,7 +137,8 @@ class RestClientTest {
         }
     }
 
-    @Test void supportsEmptyBodiesAndRepeatableExchangeDecoding() {
+    @Test
+    void supportsEmptyBodiesAndRepeatableExchangeDecoding() {
         var connector = new RecordingConnector();
         connector.response = response(204, "text/plain", "");
         try (var client = client(connector)) {
@@ -119,25 +152,36 @@ class RestClientTest {
         }
     }
 
-    @Test void translatesTransportTimeoutAndInterruptionAndPreservesCauses() {
+    @Test
+    void translatesTransportTimeoutAndInterruptionAndPreservesCauses() {
         var io = new IOException("broken");
-        try (var client = client(request -> { throw io; })) {
-            var error = assertThrows(RestClientException.class, () -> client.get().uri("/").retrieve().body(String.class));
+        try (var client = client(request -> {
+            throw io;
+        })) {
+            var error = assertThrows(RestClientException.class,
+                    () -> client.get().uri("/").retrieve().body(String.class));
             assertEquals(RestClientException.Code.TRANSPORT, error.getCode());
             assertSame(io, error.getCause());
         }
-        try (var client = client(request -> { throw new HttpTimeoutException("late"); })) {
+        try (var client = client(request -> {
+            throw new HttpTimeoutException("late");
+        })) {
             assertEquals(RestClientException.Code.TIMEOUT, assertThrows(RestClientException.class,
                     () -> client.get().uri("/").retrieve().body(String.class)).getCode());
         }
-        try (var client = client(request -> { throw new InterruptedException("cancelled"); })) {
+        try (var client = client(request -> {
+            throw new InterruptedException("cancelled");
+        })) {
             assertEquals(RestClientException.Code.INTERRUPTED, assertThrows(RestClientException.class,
                     () -> client.get().uri("/").retrieve().body(String.class)).getCode());
             assertTrue(Thread.currentThread().isInterrupted());
-        } finally { Thread.interrupted(); }
+        } finally {
+            Thread.interrupted();
+        }
     }
 
-    @Test void validatesBeforeSendingAndRejectsClosedClients() {
+    @Test
+    void validatesBeforeSendingAndRejectsClosedClients() {
         var connector = new RecordingConnector();
         var client = client(connector);
         assertThrows(IllegalStateException.class, () -> client.get().retrieve().body(String.class));
@@ -154,19 +198,24 @@ class RestClientTest {
         assertFalse(connector.closed);
     }
 
-    @Test void sharedClientDoesNotMixConcurrentRequests() throws Exception {
-        try (var client = client(request -> new ClientHttpResponse(200, HttpHeaders.empty(), request.uri().getPath().getBytes(StandardCharsets.UTF_8)));
+    @Test
+    void sharedClientDoesNotMixConcurrentRequests() throws Exception {
+        try (var client = client(request -> new ClientHttpResponse(200, HttpHeaders.empty(),
+                request.uri().getPath().getBytes(StandardCharsets.UTF_8)));
              var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var futures = new ArrayList<java.util.concurrent.Future<String>>();
-            for (int i = 0; i < 40; i++) {
-                int id = i;
+            var futures = new ArrayList<Future<String>>();
+            for (int index = 0; index < 40; index++) {
+                int id = index;
                 futures.add(executor.submit(() -> client.get().uri("{id}", id).retrieve().body(String.class)));
             }
-            for (int i = 0; i < 40; i++) assertEquals("/api/" + i, futures.get(i).get());
+            for (int index = 0; index < 40; index++) {
+                assertEquals("/api/" + index, futures.get(index).get());
+            }
         }
     }
 
-    @Test void validatesMediaTypesAndPreservesDefensiveCopies() {
+    @Test
+    void validatesMediaTypesAndPreservesDefensiveCopies() {
         var media = MediaType.parse("Application/Problem+JSON; charset=\"UTF-8\"; note=\"a;b\"");
         assertEquals("a;b", media.parameters().get("note"));
         assertTrue(MediaType.parse("application/*+json").isCompatibleWith(media));

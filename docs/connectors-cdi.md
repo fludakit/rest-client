@@ -29,18 +29,33 @@ Jakarta REST also supplies a client API, request builders, and message-body prov
 
 ## CDI
 
-Add `io.github.fludakit:fluda-rest-cdi:2026.11.0` to enable application-scoped production and disposal. No builder bean is required for defaults.
+Add `io.github.fludakit:fluda-rest-cdi:1.0.0-SNAPSHOT` to enable application-scoped production and disposal. No builder bean is required for defaults.
 
 ```java
 @Inject
 RestClient client;
 ```
 
-Supply one builder bean for programmatic customization:
+Implement `RestClientCustomizer` to adjust the client. The producer applies every customizer bean, including qualified ones. Order follows CDI `Instance` iteration and is unspecified, so customizers should not depend on one another.
 
 ```java
 @ApplicationScoped
-public class ClientSetup {
+public class ClientSetup implements RestClientCustomizer {
+
+    @Override
+    public void customize(RestClient.Builder builder) {
+        builder.baseUrl("https://api.example.com/")
+                .requestTimeout(Duration.ofSeconds(10));
+    }
+}
+```
+
+Supply one unqualified `RestClient.Builder` bean when the starting builder itself must be replaced. Customizers still run on that builder. The builder producer's default dependent scope avoids needing a proxy for the mutable builder implementation. More than one unqualified builder bean fails with CDI ambiguity.
+
+```java
+@ApplicationScoped
+public class ClientBuilderSetup {
+
     @Produces
     public RestClient.Builder restClientBuilder() {
         return RestClient.builder()
@@ -50,6 +65,4 @@ public class ClientSetup {
 }
 ```
 
-Use the Jakarta `ApplicationScoped`, `Produces`, and `Inject` annotations. The builder producer's default dependent scope avoids needing a proxy for the mutable builder implementation. Multiple unqualified builder beans fail with CDI ambiguity.
-
-Register a JSON-B converter in that builder if needed, using an application-managed `Jsonb`. The CDI disposer closes the produced client at shutdown; supplied connectors and converters retain application-managed lifetimes. There is no MicroProfile Config integration in this stage.
+Use the Jakarta `ApplicationScoped`, `Produces`, and `Inject` annotations. Register a JSON-B converter from a customizer or builder, using an application-managed `Jsonb`. The CDI disposer closes the produced client at shutdown; supplied connectors and converters retain application-managed lifetimes. There is no MicroProfile Config integration in this stage.

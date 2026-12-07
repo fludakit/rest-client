@@ -3,6 +3,7 @@ package io.github.fludakit.rest;
 import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.HttpClientConnector;
 import io.github.fludakit.rest.converter.HttpMessageConverter;
+
 import java.lang.reflect.Type;
 import java.net.URI;
 import java.time.Duration;
@@ -14,6 +15,7 @@ import java.util.function.IntPredicate;
 /**
  * Fluent synchronous REST client. Built clients are shareable when supplied extensions are
  * thread-safe. Builders and request specifications are not thread-safe. All bodies are buffered.
+ *
  * <pre>{@code
  * try (RestClient client = RestClient.create()) {
  *     String text = client.get().uri("https://example.com").retrieve().body(String.class);
@@ -21,71 +23,411 @@ import java.util.function.IntPredicate;
  * }</pre>
  */
 public interface RestClient extends AutoCloseable {
-    static RestClient create() { return builder().build(); }
-    static Builder builder() { return new DefaultRestClient.ClientBuilder(); }
-    RequestSpec method(String method);
-    default RequestSpec get() { return method("GET"); }
-    default RequestSpec head() { return method("HEAD"); }
-    default RequestSpec post() { return method("POST"); }
-    default RequestSpec put() { return method("PUT"); }
-    default RequestSpec patch() { return method("PATCH"); }
-    default RequestSpec delete() { return method("DELETE"); }
-    default RequestSpec options() { return method("OPTIONS"); }
-    /** Closes this client and its owned connector; supplied extensions are never closed. */
-    @Override void close();
 
+    /**
+     * Creates a client with the default JDK connector and the built-in byte and string converters.
+     *
+     * @return a new client
+     */
+    static RestClient create() {
+        return builder().build();
+    }
+
+    /**
+     * Starts a builder for a client with the default JDK connector.
+     *
+     * @return a new builder
+     */
+    static Builder builder() {
+        return new DefaultRestClient.ClientBuilder();
+    }
+
+    /**
+     * Starts a request with the given HTTP method.
+     *
+     * @param method an HTTP method token
+     * @return a request specification
+     */
+    RequestSpec method(String method);
+
+    /**
+     * Starts a {@code GET} request.
+     *
+     * @return a request specification
+     */
+    default RequestSpec get() {
+        return method("GET");
+    }
+
+    /**
+     * Starts a {@code HEAD} request.
+     *
+     * @return a request specification
+     */
+    default RequestSpec head() {
+        return method("HEAD");
+    }
+
+    /**
+     * Starts a {@code POST} request.
+     *
+     * @return a request specification
+     */
+    default RequestSpec post() {
+        return method("POST");
+    }
+
+    /**
+     * Starts a {@code PUT} request.
+     *
+     * @return a request specification
+     */
+    default RequestSpec put() {
+        return method("PUT");
+    }
+
+    /**
+     * Starts a {@code PATCH} request.
+     *
+     * @return a request specification
+     */
+    default RequestSpec patch() {
+        return method("PATCH");
+    }
+
+    /**
+     * Starts a {@code DELETE} request.
+     *
+     * @return a request specification
+     */
+    default RequestSpec delete() {
+        return method("DELETE");
+    }
+
+    /**
+     * Starts an {@code OPTIONS} request.
+     *
+     * @return a request specification
+     */
+    default RequestSpec options() {
+        return method("OPTIONS");
+    }
+
+    /**
+     * Closes this client and its owned connector. Supplied connectors and converters stay open.
+     */
+    @Override
+    void close();
+
+    /**
+     * Builds a {@link RestClient}. Builders are not thread-safe.
+     */
     interface Builder {
+
+        /**
+         * Sets the base URL resolved against relative request URIs.
+         *
+         * @param baseUrl an absolute HTTP(S) URI without a fragment
+         * @return this builder
+         */
         Builder baseUrl(String baseUrl);
+
+        /**
+         * Adds a default header applied to every request.
+         *
+         * @param name header name
+         * @param values header values
+         * @return this builder
+         */
         Builder defaultHeader(String name, String... values);
+
+        /**
+         * Sets the default request timeout.
+         *
+         * @param timeout a positive duration
+         * @return this builder
+         */
         Builder requestTimeout(Duration timeout);
-        /** Supplies a borrowed connector; its lifecycle remains the application's responsibility. */
+
+        /**
+         * Supplies a borrowed connector. Its lifecycle remains the application's responsibility.
+         *
+         * @param connector the connector to use
+         * @return this builder
+         */
         Builder connector(HttpClientConnector connector);
-        /** Mutates the ordered converter list, initially bytes then strings. First match wins. */
+
+        /**
+         * Mutates the ordered converter list. It initially contains the byte converter, then the
+         * string converter. The first matching converter wins.
+         *
+         * @param configurer consumer of the live converter list
+         * @return this builder
+         */
         Builder messageConverters(Consumer<List<HttpMessageConverter>> configurer);
+
+        /**
+         * Adds a status handler applied by {@link RequestSpec#retrieve()} after request-level handlers.
+         *
+         * @param predicate statuses this handler accepts
+         * @param handler handler invoked when the predicate matches
+         * @return this builder
+         */
         Builder defaultStatusHandler(IntPredicate predicate, StatusHandler handler);
+
+        /**
+         * Builds the client.
+         *
+         * @return a new client
+         */
         RestClient build();
     }
+
+    /**
+     * A request that has not been executed. Request specifications are not thread-safe.
+     */
     interface RequestSpec {
+
+        /**
+         * Sets an absolute or base-relative URI.
+         *
+         * @param uri request URI
+         * @return this specification
+         */
         RequestSpec uri(URI uri);
+
+        /**
+         * Expands {@code {name}} placeholders in order.
+         *
+         * @param template URI template
+         * @param variables values substituted from left to right
+         * @return this specification
+         */
         RequestSpec uri(String template, Object... variables);
+
+        /**
+         * Expands {@code {name}} placeholders from the map.
+         *
+         * @param template URI template
+         * @param variables values keyed by placeholder name
+         * @return this specification
+         */
         RequestSpec uri(String template, Map<String, ?> variables);
+
+        /**
+         * Adds a request header.
+         *
+         * @param name header name
+         * @param values header values
+         * @return this specification
+         */
         RequestSpec header(String name, String... values);
+
+        /**
+         * Sets the {@code Accept} header.
+         *
+         * @param mediaTypes accepted media types
+         * @return this specification
+         */
         RequestSpec accept(String... mediaTypes);
+
+        /**
+         * Sets the {@code Content-Type} header.
+         *
+         * @param mediaType request media type
+         * @return this specification
+         */
         RequestSpec contentType(String mediaType);
+
+        /**
+         * Overrides the request timeout for this call.
+         *
+         * @param timeout a positive duration
+         * @return this specification
+         */
         RequestSpec timeout(Duration timeout);
+
+        /**
+         * Sets the request body. The declared type is {@code body.getClass()}.
+         *
+         * @param body request body, never {@code null}
+         * @return this specification
+         */
         RequestSpec body(Object body);
+
+        /**
+         * Sets the request body and the type presented to message converters.
+         *
+         * @param body request body, never {@code null}
+         * @param declaredType type used for converter selection
+         * @return this specification
+         */
         RequestSpec body(Object body, Type declaredType);
-        /** Creates a response specification without executing the request. */
+
+        /**
+         * Creates a response specification without executing the request.
+         *
+         * @return a response specification
+         */
         ResponseSpec retrieve();
-        /** Executes immediately without applying retrieve's status handlers. */
+
+        /**
+         * Executes immediately without applying retrieve's status handlers.
+         *
+         * @param exchange function that reads the buffered response
+         * @param <T> result type
+         * @return the exchange result
+         */
         <T> T exchange(ExchangeFunction<T> exchange);
     }
+
+    /**
+     * A response specification. Terminal methods execute the request.
+     */
     interface ResponseSpec {
+
+        /**
+         * Handles a matching status before the builder's default handlers. A handler that returns
+         * normally suppresses the default status exception.
+         *
+         * @param predicate statuses this handler accepts
+         * @param handler handler invoked when the predicate matches
+         * @return this specification
+         */
         ResponseSpec onStatus(IntPredicate predicate, StatusHandler handler);
+
+        /**
+         * Executes the request and converts the body.
+         *
+         * @param type expected body type
+         * @param <T> body type
+         * @return the converted body, or {@code null} when the body is empty
+         */
         <T> T body(Class<T> type);
-        /** The caller must match the assigned result to this declared type. */
+
+        /**
+         * Executes the request and converts the body to the declared type. The caller must match
+         * the assigned result to this type.
+         *
+         * @param type expected body type
+         * @param <T> body type
+         * @return the converted body, or {@code null} when the body is empty
+         */
         <T> T body(Type type);
+
+        /**
+         * Executes the request and converts the body to a list.
+         *
+         * @param elementType list element type
+         * @param <T> element type
+         * @return the converted list, or an empty list when the body is empty
+         */
         <T> List<T> bodyList(Class<T> elementType);
+
+        /**
+         * Executes the request and returns status, headers, and the converted body.
+         *
+         * @param type expected body type
+         * @param <T> body type
+         * @return the response entity
+         */
         <T> ResponseEntity<T> toEntity(Class<T> type);
+
+        /**
+         * Executes the request and returns status, headers, and the converted body.
+         *
+         * @param type expected body type
+         * @param <T> body type
+         * @return the response entity
+         */
         <T> ResponseEntity<T> toEntity(Type type);
+
+        /**
+         * Executes the request and returns status and headers without converting a body.
+         *
+         * @return a bodiless response entity
+         */
         ResponseEntity<Void> toBodilessEntity();
     }
-    /** Buffered response view for status handlers and exchange callbacks. Reads are repeatable. */
+
+    /**
+     * Buffered response view for status handlers and exchange callbacks. Reads are repeatable.
+     */
     interface Response {
+
+        /**
+         * @return the HTTP status code
+         */
         int statusCode();
+
+        /**
+         * @return response headers
+         */
         HttpHeaders headers();
+
+        /**
+         * @return a copy of the buffered body
+         */
         byte[] bytes();
+
+        /**
+         * Converts the buffered body.
+         *
+         * @param type expected body type
+         * @param <T> body type
+         * @return the converted body
+         */
         <T> T body(Class<T> type);
+
+        /**
+         * Converts the buffered body. The caller must match the assigned result to this type.
+         *
+         * @param type expected body type
+         * @param <T> body type
+         * @return the converted body
+         */
         <T> T body(Type type);
+
+        /**
+         * Converts the buffered body to a list.
+         *
+         * @param elementType list element type
+         * @param <T> element type
+         * @return the converted list
+         */
         <T> List<T> bodyList(Class<T> elementType);
     }
+
+    /**
+     * Handles one response status. Returning normally suppresses the default status exception.
+     */
     @FunctionalInterface
     interface StatusHandler {
-        /** Returning normally suppresses the default status exception for this response. */
+
+        /**
+         * Handles the buffered response.
+         *
+         * @param request the encoded request
+         * @param response the buffered response
+         */
         void handle(ClientHttpRequest request, Response response);
     }
+
+    /**
+     * Reads a buffered response from {@link RequestSpec#exchange(ExchangeFunction)}.
+     *
+     * @param <T> result type
+     */
     @FunctionalInterface
     interface ExchangeFunction<T> {
+
+        /**
+         * Reads the buffered response.
+         *
+         * @param request the encoded request
+         * @param response the buffered response
+         * @return the exchange result
+         */
         T exchange(ClientHttpRequest request, Response response);
     }
 }
