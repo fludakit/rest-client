@@ -4,8 +4,6 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -43,47 +41,6 @@ final class RequestTypes {
                 byte.class, Byte.class,
                 char.class, Character.class,
                 void.class, Void.class).get(type);
-    }
-
-    static Type listType(Class<?> elementType) {
-        Objects.requireNonNull(elementType, "elementType");
-        if (elementType.isPrimitive()) {
-            throw new IllegalArgumentException("List element type must not be primitive");
-        }
-        return new ParameterizedType() {
-            @Override
-            public Type[] getActualTypeArguments() {
-                return new Type[]{elementType};
-            }
-
-            @Override
-            public Type getRawType() {
-                return List.class;
-            }
-
-            @Override
-            public Type getOwnerType() {
-                return null;
-            }
-
-            @Override
-            public String getTypeName() {
-                return "java.util.List<" + elementType.getTypeName() + ">";
-            }
-
-            @Override
-            public boolean equals(Object other) {
-                return other instanceof ParameterizedType type
-                        && type.getOwnerType() == null
-                        && type.getRawType().equals(List.class)
-                        && Arrays.equals(type.getActualTypeArguments(), getActualTypeArguments());
-            }
-
-            @Override
-            public int hashCode() {
-                return Arrays.hashCode(getActualTypeArguments()) ^ List.class.hashCode();
-            }
-        };
     }
 
     static URI expand(String template, Function<String, Object> variables) {

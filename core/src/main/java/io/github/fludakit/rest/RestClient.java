@@ -4,7 +4,6 @@ import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.HttpClientConnector;
 import io.github.fludakit.rest.converter.HttpMessageConverter;
 
-import java.lang.reflect.Type;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -256,13 +255,23 @@ public interface RestClient extends AutoCloseable {
         RequestSpec body(Object body);
 
         /**
-         * Sets the request body and the type presented to message converters.
+         * Sets the request body and the class presented to message converters.
          *
          * @param body request body, never {@code null}
          * @param declaredType type used for converter selection
          * @return this specification
          */
-        RequestSpec body(Object body, Type declaredType);
+        RequestSpec body(Object body, Class<?> declaredType);
+
+        /**
+         * Sets the request body and its parameterized type for message converters.
+         *
+         * @param body request body, never {@code null}
+         * @param declaredType type used for converter selection
+         * @param <T> body type
+         * @return this specification
+         */
+        <T> RequestSpec body(T body, TypeReference<T> declaredType);
 
         /**
          * Creates a response specification without executing the request.
@@ -306,23 +315,13 @@ public interface RestClient extends AutoCloseable {
         <T> T body(Class<T> type);
 
         /**
-         * Executes the request and converts the body to the declared type. The caller must match
-         * the assigned result to this type.
+         * Executes the request and converts the body to the parameterized type.
          *
          * @param type expected body type
          * @param <T> body type
          * @return the converted body, or {@code null} when the body is empty
          */
-        <T> T body(Type type);
-
-        /**
-         * Executes the request and converts the body to a list.
-         *
-         * @param elementType list element type
-         * @param <T> element type
-         * @return the converted list, or an empty list when the body is empty
-         */
-        <T> List<T> bodyList(Class<T> elementType);
+        <T> T body(TypeReference<T> type);
 
         /**
          * Executes the request and returns status, headers, and the converted body.
@@ -334,13 +333,13 @@ public interface RestClient extends AutoCloseable {
         <T> ResponseEntity<T> toEntity(Class<T> type);
 
         /**
-         * Executes the request and returns status, headers, and the converted body.
+         * Executes the request and returns status, headers, and the parameterized body.
          *
          * @param type expected body type
          * @param <T> body type
          * @return the response entity
          */
-        <T> ResponseEntity<T> toEntity(Type type);
+        <T> ResponseEntity<T> toEntity(TypeReference<T> type);
 
         /**
          * Executes the request and returns status and headers without converting a body.
@@ -380,22 +379,13 @@ public interface RestClient extends AutoCloseable {
         <T> T body(Class<T> type);
 
         /**
-         * Converts the buffered body. The caller must match the assigned result to this type.
+         * Converts the buffered body to the parameterized type.
          *
          * @param type expected body type
          * @param <T> body type
          * @return the converted body
          */
-        <T> T body(Type type);
-
-        /**
-         * Converts the buffered body to a list.
-         *
-         * @param elementType list element type
-         * @param <T> element type
-         * @return the converted list
-         */
-        <T> List<T> bodyList(Class<T> elementType);
+        <T> T body(TypeReference<T> type);
     }
 
     /**

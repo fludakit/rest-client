@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Type;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URL;
@@ -48,7 +47,7 @@ class OptionalJsonbTest {
             var converterType = isolated.loadClass("io.github.fludakit.rest.converter.StringHttpMessageConverter");
             var converter = converterType.getConstructor().newInstance();
             var mediaType = isolated.loadClass("io.github.fludakit.rest.MediaType");
-            assertEquals(true, converterType.getMethod("canRead", Type.class, mediaType)
+            assertEquals(true, converterType.getMethod("canRead", Class.class, mediaType)
                     .invoke(converter, String.class, null));
         } finally {
             server.stop(0);

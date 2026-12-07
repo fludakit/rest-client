@@ -38,7 +38,8 @@ try (Jsonb jsonb = JsonbBuilder.create();
              .messageConverters(converters ->
                      converters.add(new JsonbHttpMessageConverter(jsonb)))
              .build()) {
-    List<Pet> pets = client.get().uri("pets").retrieve().bodyList(Pet.class);
+    List<Pet> pets = client.get().uri("pets").retrieve()
+            .body(new TypeReference<List<Pet>>() {});
     Pet created = client.post().uri("pets").body(newPet).retrieve().body(Pet.class);
 }
 ```

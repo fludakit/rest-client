@@ -2,6 +2,7 @@ package io.github.fludakit.rest.converter;
 
 import io.github.fludakit.rest.MediaType;
 import io.github.fludakit.rest.RestClientException;
+import io.github.fludakit.rest.TypeReference;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -17,7 +18,7 @@ import jakarta.json.bind.JsonbBuilder;
  * Optional JSON-B converter. Register it after the raw text and byte converters to preserve their
  * semantics.
  */
-public final class JsonbHttpMessageConverter implements HttpMessageConverter, AutoCloseable {
+public final class JsonbHttpMessageConverter implements GenericHttpMessageConverter, AutoCloseable {
 
     private final Jsonb jsonb;
     private final boolean owned;
@@ -55,12 +56,12 @@ public final class JsonbHttpMessageConverter implements HttpMessageConverter, Au
     }
 
     @Override
-    public boolean canRead(Type type, MediaType mediaType) {
+    public boolean canRead(TypeReference<?> type, MediaType mediaType) {
         return supports(mediaType);
     }
 
     @Override
-    public boolean canWrite(Type type, MediaType mediaType) {
+    public boolean canWrite(TypeReference<?> type, MediaType mediaType) {
         return supports(mediaType);
     }
 
@@ -70,23 +71,23 @@ public final class JsonbHttpMessageConverter implements HttpMessageConverter, Au
     }
 
     @Override
-    public Object read(Type type, HttpInputMessage input) throws IOException {
+    public Object read(TypeReference<?> type, HttpInputMessage input) throws IOException {
         checkOpen();
         try (var reader = new InputStreamReader(input.body(), contentType(input.headers().first("Content-Type")).charset())) {
-            return jsonb.fromJson(reader, type);
+            return jsonb.fromJson(reader, type.getType());
         }
     }
 
     @Override
-    public void write(Object value, Type type, HttpOutputMessage output) throws IOException {
+    public void write(Object value, TypeReference<?> type, HttpOutputMessage output) throws IOException {
         checkOpen();
         var writer = new OutputStreamWriter(output.body(), contentType(output.headers().first("Content-Type")).charset());
-        jsonb.toJson(value, type, writer);
+        jsonb.toJson(value, type.getType(), writer);
         writer.flush();
     }
 
     @Override
-    public MediaType defaultContentType(Type type) {
+    public MediaType defaultContentType(TypeReference<?> type) {
         return MediaType.APPLICATION_JSON;
     }
 

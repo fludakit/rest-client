@@ -144,11 +144,12 @@ class RestClientTest {
         try (var client = client(connector)) {
             assertNull(client.get().uri("/").retrieve().body(String.class));
             assertEquals(0, client.get().uri("/").retrieve().body(byte[].class).length);
-            assertEquals(List.of(), client.get().uri("/").retrieve().bodyList(String.class));
+            assertEquals(List.of(), client.get().uri("/").retrieve()
+                    .body(new TypeReference<List<String>>() {}));
             connector.response = response(200, "text/plain", "hello");
             assertNull(client.head().uri("/").retrieve().body(String.class));
             assertEquals("hellohello", client.get().uri("/").exchange((request, response) ->
-                    response.body(String.class) + response.body(String.class)));
+                    response.body(String.class) + response.body(new TypeReference<String>() {})));
         }
     }
 

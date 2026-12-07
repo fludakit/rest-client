@@ -5,34 +5,28 @@
 | Method | Result |
 | --- | --- |
 | `body(Class<T>)` | A decoded value |
-| `body(Type)` | A decoded parameterized value |
-| `bodyList(Class<T>)` | A typed list |
+| `body(TypeReference<T>)` | A decoded parameterized value |
 | `toEntity(Class<T>)` | `ResponseEntity<T>` |
-| `toEntity(Type)` | `ResponseEntity<T>` for a declared type |
+| `toEntity(TypeReference<T>)` | `ResponseEntity<T>` for a parameterized type |
 | `toBodilessEntity()` | Status and headers in `ResponseEntity<Void>` |
 
 `ResponseEntity` is a FluDa type with `statusCode()`, `headers()`, and `body()`. An absent single body is null, absent bytes become an empty array, and an absent list becomes an empty list. HEAD, 204, and 304 responses have no decoded body.
 
 ## Declared types
 
-Use `bodyList(Pet.class)` for ordinary lists. JSON-B also accepts `java.lang.reflect.Type` directly, so complex types need no custom type-token class:
+Use `TypeReference` for parameterized responses, including lists and nested types:
 
 ```java
-class ResponseTypes {
-    List<Pet> pets;
-    Map<String, List<Pet>> groups;
-}
-
-Type petsType = ResponseTypes.class.getDeclaredField("pets").getGenericType();
+TypeReference<List<Pet>> petsType = new TypeReference<>() {};
 ResponseEntity<List<Pet>> pets = client.get().uri("pets").retrieve().toEntity(petsType);
 
-Type groupsType = ResponseTypes.class.getDeclaredField("groups").getGenericType();
+TypeReference<Map<String, List<Pet>>> groupsType = new TypeReference<>() {};
 Map<String, List<Pet>> groups = client.get().uri("groups").retrieve().body(groupsType);
 
 client.post().uri("pets").body(newPets, petsType).retrieve().toBodilessEntity();
 ```
 
-These examples require a registered JSON-B converter. Import `java.lang.reflect.Type`, `java.util.List`, and `java.util.Map`. Java does not infer the declared type from the receiving variable; the caller must match the result assignment to the supplied `Type`. There is no `TypeReference` or `toEntityList` API.
+These examples require a registered JSON-B converter. Import `TypeReference`, `java.util.List`, and `java.util.Map`. The type token captures the generic type at compile time. No separate list-specific body method is needed.
 
 ## Status handlers
 
@@ -56,6 +50,6 @@ int status = client.get().uri("health")
         .exchange((request, response) -> response.statusCode());
 ```
 
-The buffered response view has `bytes()`, `body(Class)`, `body(Type)`, and `bodyList(Class)`; reads can be repeated without sending another request.
+The buffered response view has `bytes()`, `body(Class)`, and `body(TypeReference)`; reads can be repeated without sending another request.
 
 Other exception codes are `TRANSPORT`, `TIMEOUT`, `INTERRUPTED`, `CONVERSION`, and `CLOSED`. Causes are preserved. Interrupted calls restore the thread's interrupt flag. Invalid request arguments fail before transport execution.

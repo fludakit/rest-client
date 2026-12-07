@@ -72,7 +72,28 @@
     <build>
         <pluginManagement>
             <plugins>
-                <!-- Module-specific plugin configurations can be added here -->
+                <plugin>
+                    <groupId>org.moditect</groupId>
+                    <artifactId>moditect-maven-plugin</artifactId>
+                    <executions>
+                        <execution>
+                            <id>add-module-info</id>
+                            <phase>package</phase>
+                            <goals>
+                                <goal>add-module-info</goal>
+                            </goals>
+                            <configuration>
+                                <module>
+                                    <moduleInfo>
+                                        <name>${moditect.module.name}</name>
+                                        <exports>${moditect.module.exports}</exports>
+                                        <opens>${moditect.module.opens}</opens>
+                                    </moduleInfo>
+                                </module>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
             </plugins>
         </pluginManagement>
     </build>

@@ -8,10 +8,10 @@ import io.github.fludakit.rest.converter.ByteArrayHttpMessageConverter;
 import io.github.fludakit.rest.converter.HttpInputMessage;
 import io.github.fludakit.rest.converter.HttpMessageConverter;
 import io.github.fludakit.rest.converter.HttpOutputMessage;
+import io.github.fludakit.rest.converter.GenericHttpMessageConverter;
 import io.github.fludakit.rest.converter.StringHttpMessageConverter;
 
 import java.io.IOException;
-import java.lang.reflect.Type;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
@@ -135,7 +135,8 @@ final class DefaultRestClient implements RestClient {
         private final Map<String, List<String>> headers = headerMap();
         private Duration requestTimeout = timeout;
         private Object body;
-        private Type bodyType;
+        private Class<?> bodyClass;
+        private TypeReference<?> bodyType;
 
         Request(String method) {
             this.method = method;
@@ -202,18 +203,28 @@ final class DefaultRestClient implements RestClient {
         @Override
         public RequestSpec body(Object body) {
             Objects.requireNonNull(body, "body");
-            return body(body, body.getClass());
+            return setBody(body, body.getClass(), null);
         }
 
         @Override
-        public RequestSpec body(Object body, Type declaredType) {
+        public RequestSpec body(Object body, Class<?> declaredType) {
+            return setBody(body, Objects.requireNonNull(declaredType, "declaredType"), null);
+        }
+
+        @Override
+        public <T> RequestSpec body(T body, TypeReference<T> declaredType) {
+            TypeReference<T> type = Objects.requireNonNull(declaredType, "declaredType");
+            return setBody(body, type.getRawType(), type);
+        }
+
+        private RequestSpec setBody(Object body, Class<?> declaredClass, TypeReference<?> declaredType) {
             Objects.requireNonNull(body, "body");
-            Objects.requireNonNull(declaredType, "declaredType");
-            Class<?> raw = RequestTypes.rawClass(declaredType);
-            if (raw != null && !RequestTypes.boxed(raw).isInstance(body)) {
-                throw new IllegalArgumentException("Body does not match declared type " + declaredType.getTypeName());
+            if (!RequestTypes.boxed(declaredClass).isInstance(body)) {
+                throw new IllegalArgumentException("Body does not match declared type "
+                        + (declaredType == null ? declaredClass.getTypeName() : declaredType.getType().getTypeName()));
             }
             this.body = body instanceof byte[] bytes ? bytes.clone() : body;
+            bodyClass = declaredClass;
             bodyType = declaredType;
             return this;
         }
@@ -246,24 +257,38 @@ final class DefaultRestClient implements RestClient {
                     MediaType mediaType = contentType == null ? null : MediaType.parse(contentType);
                     HttpMessageConverter selected = null;
                     for (var converter : converters) {
-                        if (converter.canWrite(bodyType, mediaType)) {
+                        boolean canWrite = bodyType != null && converter instanceof GenericHttpMessageConverter generic
+                                ? generic.canWrite(bodyType, mediaType)
+                                : converter.canWrite(bodyClass, mediaType);
+                        if (canWrite) {
                             selected = converter;
                             break;
                         }
                     }
                     if (selected == null) {
                         throw new IllegalArgumentException(
-                                "No writer for " + bodyType.getTypeName() + " and " + mediaType);
+                                "No writer for " + bodyTypeName() + " and " + mediaType);
                     }
                     if (mediaType == null) {
-                        output.header("Content-Type", selected.defaultContentType(bodyType).toString());
+                        MediaType defaultType = bodyType != null && selected instanceof GenericHttpMessageConverter generic
+                                ? generic.defaultContentType(bodyType)
+                                : selected.defaultContentType(bodyClass);
+                        output.header("Content-Type", defaultType.toString());
                     }
-                    selected.write(body, bodyType, output);
+                    if (bodyType != null && selected instanceof GenericHttpMessageConverter generic) {
+                        generic.write(body, bodyType, output);
+                    } else {
+                        selected.write(body, bodyClass, output);
+                    }
                 } catch (IOException | RuntimeException exception) {
                     throw conversion("Could not encode request body", exception);
                 }
             }
             return new ClientHttpRequest(method, target, output.headers(), output.bytes(), requestTimeout);
+        }
+
+        private String bodyTypeName() {
+            return bodyType == null ? bodyClass.getTypeName() : bodyType.getType().getTypeName();
         }
     }
 
@@ -325,23 +350,20 @@ final class DefaultRestClient implements RestClient {
         }
 
         @Override
-        public <T> T body(Type type) {
+        public <T> T body(TypeReference<T> type) {
             Objects.requireNonNull(type, "type");
             return response().body(type);
         }
 
         @Override
-        public <T> List<T> bodyList(Class<T> elementType) {
-            return body(RequestTypes.listType(elementType));
-        }
-
-        @Override
         public <T> ResponseEntity<T> toEntity(Class<T> type) {
-            return toEntity((Type) type);
+            Objects.requireNonNull(type, "type");
+            Response response = response();
+            return new ResponseEntity<>(response.statusCode(), response.headers(), response.body(type));
         }
 
         @Override
-        public <T> ResponseEntity<T> toEntity(Type type) {
+        public <T> ResponseEntity<T> toEntity(TypeReference<T> type) {
             Objects.requireNonNull(type, "type");
             Response response = response();
             return new ResponseEntity<>(response.statusCode(), response.headers(), response.body(type));
@@ -385,21 +407,25 @@ final class DefaultRestClient implements RestClient {
 
         @Override
         public <T> T body(Class<T> type) {
-            return body((Type) type);
+            return decode(type, null);
         }
 
         @Override
+        public <T> T body(TypeReference<T> type) {
+            TypeReference<T> declaredType = Objects.requireNonNull(type, "type");
+            return decode(declaredType.getRawType(), declaredType);
+        }
+
         @SuppressWarnings("unchecked")
-        public <T> T body(Type type) {
-            Objects.requireNonNull(type, "type");
-            if (type == Void.class || type == void.class) {
+        private <T> T decode(Class<?> bodyClass, TypeReference<?> bodyType) {
+            if (bodyClass == Void.class || bodyClass == void.class) {
                 return null;
             }
             if (empty) {
-                if (type == byte[].class) {
+                if (bodyClass == byte[].class) {
                     return (T) new byte[0];
                 }
-                if (RequestTypes.rawClass(type) == List.class) {
+                if (bodyClass == List.class) {
                     return (T) List.of();
                 }
                 return null;
@@ -410,25 +436,25 @@ final class DefaultRestClient implements RestClient {
                         ? MediaType.APPLICATION_OCTET_STREAM
                         : MediaType.parse(contentType);
                 for (var converter : converters) {
-                    if (converter.canRead(type, mediaType)) {
-                        Object result = converter.read(type, input);
-                        Class<?> raw = RequestTypes.rawClass(type);
-                        if (result != null && raw != null) {
-                            result = RequestTypes.boxed(raw).cast(result);
+                    boolean canRead = bodyType != null && converter instanceof GenericHttpMessageConverter generic
+                            ? generic.canRead(bodyType, mediaType)
+                            : converter.canRead(bodyClass, mediaType);
+                    if (canRead) {
+                        Object result = bodyType != null && converter instanceof GenericHttpMessageConverter generic
+                                ? generic.read(bodyType, input)
+                                : converter.read(bodyClass, input);
+                        if (result != null) {
+                            result = RequestTypes.boxed(bodyClass).cast(result);
                         }
                         return (T) result;
                     }
                 }
-                throw new IllegalArgumentException("No reader for " + type.getTypeName() + " and " + mediaType);
+                String typeName = bodyType == null ? bodyClass.getTypeName() : bodyType.getType().getTypeName();
+                throw new IllegalArgumentException("No reader for " + typeName + " and " + mediaType);
             } catch (IOException | RuntimeException exception) {
-                throw conversion("Could not decode response as " + type.getTypeName(), exception);
+                String typeName = bodyType == null ? bodyClass.getTypeName() : bodyType.getType().getTypeName();
+                throw conversion("Could not decode response as " + typeName, exception);
             }
-        }
-
-        @Override
-        public <T> List<T> bodyList(Class<T> elementType) {
-            List<T> result = body(RequestTypes.listType(elementType));
-            return result == null ? List.of() : result;
         }
     }
 

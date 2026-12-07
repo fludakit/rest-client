@@ -1,6 +1,6 @@
 # Message conversion
 
-`HttpMessageConverter` owns representation conversion. `HttpClientConnector` owns HTTP execution. Converters receive a standard reflective `Type`, media type, and headers/body context through `HttpInputMessage` and `HttpOutputMessage`.
+`HttpMessageConverter` owns representation conversion. `HttpClientConnector` owns HTTP execution. A regular converter receives the declared `Class<?>`, media type, and headers/body context through `HttpInputMessage` and `HttpOutputMessage`. `GenericHttpMessageConverter` is the specialization for parameterized types and receives a `TypeReference<?>`.
 
 Readers expose `canRead` and `read`; writers expose `canWrite` and `write`. `defaultContentType` selects the outgoing media type when none was specified. Writers can set representation headers through `HttpOutputMessage.header`.
 
@@ -19,7 +19,7 @@ try (Jsonb jsonb = JsonbBuilder.create();
 }
 ```
 
-`JsonbHttpMessageConverter` supports `application/json` and `application/*+json`, with UTF-8 unless a charset is declared. It delegates declared types directly to JSON-B, including parameterized lists and nested structures. Invalid JSON or an unsupported representation raises a conversion failure.
+`JsonbHttpMessageConverter` supports `application/json` and `application/*+json`, with UTF-8 unless a charset is declared. As a `GenericHttpMessageConverter`, it handles both classes and parameterized types such as lists and nested structures. Invalid JSON or an unsupported representation raises a conversion failure.
 
 Appending it preserves raw text semantics: `body(String.class)` returns JSON text verbatim. To deliberately decode JSON string values instead, insert the JSON converter before the string converter with `converters.addFirst(...)`.
 
@@ -28,3 +28,5 @@ JSON-B is optional. No provider is discovered automatically when building the cl
 ## Custom converters
 
 Use `messageConverters` to append, remove, replace, or reorder converters. Configuration is copied at build time. Shared converters must support concurrent use. Input streams read buffered data; output streams collect buffered data, so converters have no connection lifecycle to manage.
+
+Implement `HttpMessageConverter` for a class-based conversion. Implement `GenericHttpMessageConverter` when conversion needs parameterized type information; its class-based methods delegate to its `TypeReference` methods.
