@@ -17,12 +17,6 @@
     <name>FluDa :: REST Client :: Core</name>
     <description>Fluent REST client, portable HTTP connector, and optional JSON-B conversion.</description>
 
-    <properties>
-        <moditect.module.name>fluda.rest.core</moditect.module.name>
-        <moditect.module.exports>io.github.fludakit.rest;io.github.fludakit.rest.connector;io.github.fludakit.rest.converter;</moditect.module.exports>
-        <moditect.module.opens>io.github.fludakit.rest;io.github.fludakit.rest.connector;io.github.fludakit.rest.converter;</moditect.module.opens>
-    </properties>
-
     <dependencies>
         <dependency>
             <groupId>jakarta.json.bind</groupId>
@@ -52,6 +46,32 @@
             <plugin>
                 <groupId>org.moditect</groupId>
                 <artifactId>moditect-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-module-info</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>add-module-info</goal>
+                        </goals>
+                        <configuration>
+                            <module>
+                                <moduleInfo>
+                                    <name>fluda.rest.core</name>
+                                    <exports>
+                                        io.github.fludakit.rest;
+                                        io.github.fludakit.rest.connector;
+                                        io.github.fludakit.rest.converter;
+                                    </exports>
+                                    <opens>
+                                        io.github.fludakit.rest;
+                                        io.github.fludakit.rest.connector;
+                                        io.github.fludakit.rest.converter;
+                                    </opens>
+                                </moduleInfo>
+                            </module>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

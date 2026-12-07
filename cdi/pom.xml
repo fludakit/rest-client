@@ -17,12 +17,6 @@
     <name>FluDa :: REST Client :: CDI</name>
     <description>CDI production, customization, and disposal of the fluent REST client.</description>
 
-    <properties>
-        <moditect.module.name>fluda.rest.cdi</moditect.module.name>
-        <moditect.module.exports>io.github.fludakit.rest.cdi;</moditect.module.exports>
-        <moditect.module.opens>io.github.fludakit.rest.cdi;</moditect.module.opens>
-    </properties>
-
     <dependencies>
         <dependency>
             <groupId>io.github.fludakit</groupId>
@@ -60,6 +54,28 @@
             <plugin>
                 <groupId>org.moditect</groupId>
                 <artifactId>moditect-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>add-module-info</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>add-module-info</goal>
+                        </goals>
+                        <configuration>
+                            <module>
+                                <moduleInfo>
+                                    <name>fluda.rest.cdi</name>
+                                    <exports>
+                                        io.github.fludakit.rest.cdi;
+                                    </exports>
+                                    <opens>
+                                        io.github.fludakit.rest.cdi;
+                                    </opens>
+                                </moduleInfo>
+                            </module>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
