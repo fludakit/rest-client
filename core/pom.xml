@@ -23,11 +23,10 @@
             <artifactId>jakarta.json.bind-api</artifactId>
             <optional>true</optional>
         </dependency>
-        <!-- JSON-B requires JSON-P on the module path when ModiTect runs jdeps. -->
+        <!-- Present so jdeps can resolve jakarta.json.bind, which requires jakarta.json. -->
         <dependency>
             <groupId>jakarta.json</groupId>
             <artifactId>jakarta.json-api</artifactId>
-            <scope>provided</scope>
             <optional>true</optional>
         </dependency>
         <dependency>
@@ -58,10 +57,6 @@
                             <module>
                                 <moduleInfo>
                                     <name>fluda.rest.core</name>
-                                    <requires>
-                                        static jakarta.json.bind;
-                                        *;
-                                    </requires>
                                     <exports>
                                         io.github.fludakit.rest;
                                         io.github.fludakit.rest.connector;

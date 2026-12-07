@@ -65,10 +65,6 @@
                             <module>
                                 <moduleInfo>
                                     <name>fluda.rest.cdi</name>
-                                    <requires>
-                                        transitive fluda.rest.core;
-                                        *;
-                                    </requires>
                                     <exports>
                                         io.github.fludakit.rest.cdi;
                                     </exports>
