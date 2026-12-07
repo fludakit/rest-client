@@ -564,20 +564,16 @@
 <td>A decoded value</td>
 </tr>
 <tr>
-<td><code>body(Type)</code></td>
+<td><code>body(TypeReference&lt;T&gt;)</code></td>
 <td>A decoded parameterized value</td>
-</tr>
-<tr>
-<td><code>bodyList(Class&lt;T&gt;)</code></td>
-<td>A typed list</td>
 </tr>
 <tr>
 <td><code>toEntity(Class&lt;T&gt;)</code></td>
 <td><code>ResponseEntity&lt;T&gt;</code></td>
 </tr>
 <tr>
-<td><code>toEntity(Type)</code></td>
-<td><code>ResponseEntity&lt;T&gt;</code> for a declared type</td>
+<td><code>toEntity(TypeReference&lt;T&gt;)</code></td>
+<td><code>ResponseEntity&lt;T&gt;</code> for a parameterized type</td>
 </tr>
 <tr>
 <td><code>toBodilessEntity()</code></td>
@@ -587,21 +583,16 @@
 </table>
 <p><code>ResponseEntity</code> is a FluDa type with <code>statusCode()</code>, <code>headers()</code>, and <code>body()</code>. An absent single body is null, absent bytes become an empty array, and an absent list becomes an empty list. HEAD, 204, and 304 responses have no decoded body.</p>
 <h2 id="declared-types">Declared types<a class="headerlink" href="#declared-types" title="Permanent link">&para;</a></h2>
-<p>Use <code>bodyList(Pet.class)</code> for ordinary lists. JSON-B also accepts <code>java.lang.reflect.Type</code> directly, so complex types need no custom type-token class:</p>
-<div class="language-java highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kd">class</span> <span class="nc">ResponseTypes</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Pet</span><span class="o">&gt;</span><span class="w"> </span><span class="n">pets</span><span class="p">;</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="n">Map</span><span class="o">&lt;</span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Pet</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">groups</span><span class="p">;</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">}</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">Type</span><span class="w"> </span><span class="n">petsType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ResponseTypes</span><span class="p">.</span><span class="na">class</span><span class="p">.</span><span class="na">getDeclaredField</span><span class="p">(</span><span class="s">"pets"</span><span class="p">).</span><span class="na">getGenericType</span><span class="p">();</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">ResponseEntity</span><span class="o">&lt;</span><span class="n">List</span><span class="o">&lt;</span><span class="n">Pet</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">pets</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">uri</span><span class="p">(</span><span class="s">"pets"</span><span class="p">).</span><span class="na">retrieve</span><span class="p">().</span><span class="na">toEntity</span><span class="p">(</span><span class="n">petsType</span><span class="p">);</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">Type</span><span class="w"> </span><span class="n">groupsType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ResponseTypes</span><span class="p">.</span><span class="na">class</span><span class="p">.</span><span class="na">getDeclaredField</span><span class="p">(</span><span class="s">"groups"</span><span class="p">).</span><span class="na">getGenericType</span><span class="p">();</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">Map</span><span class="o">&lt;</span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Pet</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">groups</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">uri</span><span class="p">(</span><span class="s">"groups"</span><span class="p">).</span><span class="na">retrieve</span><span class="p">().</span><span class="na">body</span><span class="p">(</span><span class="n">groupsType</span><span class="p">);</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">client</span><span class="p">.</span><span class="na">post</span><span class="p">().</span><span class="na">uri</span><span class="p">(</span><span class="s">"pets"</span><span class="p">).</span><span class="na">body</span><span class="p">(</span><span class="n">newPets</span><span class="p">,</span><span class="w"> </span><span class="n">petsType</span><span class="p">).</span><span class="na">retrieve</span><span class="p">().</span><span class="na">toBodilessEntity</span><span class="p">();</span>
+<p>Use <code>TypeReference</code> for parameterized responses, including lists and nested types:</p>
+<div class="language-java highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">TypeReference</span><span class="o">&lt;</span><span class="n">List</span><span class="o">&lt;</span><span class="n">Pet</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">petsType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">TypeReference</span><span class="o">&lt;&gt;</span><span class="p">()</span><span class="w"> </span><span class="p">{};</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">ResponseEntity</span><span class="o">&lt;</span><span class="n">List</span><span class="o">&lt;</span><span class="n">Pet</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">pets</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">uri</span><span class="p">(</span><span class="s">"pets"</span><span class="p">).</span><span class="na">retrieve</span><span class="p">().</span><span class="na">toEntity</span><span class="p">(</span><span class="n">petsType</span><span class="p">);</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">TypeReference</span><span class="o">&lt;</span><span class="n">Map</span><span class="o">&lt;</span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Pet</span><span class="o">&gt;&gt;&gt;</span><span class="w"> </span><span class="n">groupsType</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">TypeReference</span><span class="o">&lt;&gt;</span><span class="p">()</span><span class="w"> </span><span class="p">{};</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">Map</span><span class="o">&lt;</span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Pet</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">groups</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">uri</span><span class="p">(</span><span class="s">"groups"</span><span class="p">).</span><span class="na">retrieve</span><span class="p">().</span><span class="na">body</span><span class="p">(</span><span class="n">groupsType</span><span class="p">);</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">client</span><span class="p">.</span><span class="na">post</span><span class="p">().</span><span class="na">uri</span><span class="p">(</span><span class="s">"pets"</span><span class="p">).</span><span class="na">body</span><span class="p">(</span><span class="n">newPets</span><span class="p">,</span><span class="w"> </span><span class="n">petsType</span><span class="p">).</span><span class="na">retrieve</span><span class="p">().</span><span class="na">toBodilessEntity</span><span class="p">();</span>
 </span></code></pre></div>
-<p>These examples require a registered JSON-B converter. Import <code>java.lang.reflect.Type</code>, <code>java.util.List</code>, and <code>java.util.Map</code>. Java does not infer the declared type from the receiving variable; the caller must match the result assignment to the supplied <code>Type</code>. There is no <code>TypeReference</code> or <code>toEntityList</code> API.</p>
+<p>These examples require a registered JSON-B converter. Import <code>TypeReference</code>, <code>java.util.List</code>, and <code>java.util.Map</code>. The type token captures the generic type at compile time. No separate list-specific body method is needed.</p>
 <h2 id="status-handlers">Status handlers<a class="headerlink" href="#status-handlers" title="Permanent link">&para;</a></h2>
 <p>Unhandled status codes 400–599 throw <code>RestClientException</code> with code <code>HTTP_STATUS</code>. The exception's <code>getResponse()</code> returns status, headers, and a defensive copy of the response bytes.</p>
 <div class="language-java highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">String</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">uri</span><span class="p">(</span><span class="s">"optional"</span><span class="p">)</span>
@@ -616,7 +607,7 @@
 <div class="language-java highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kt">int</span><span class="w"> </span><span class="n">status</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">get</span><span class="p">().</span><span class="na">uri</span><span class="p">(</span><span class="s">"health"</span><span class="p">)</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">        </span><span class="p">.</span><span class="na">exchange</span><span class="p">((</span><span class="n">request</span><span class="p">,</span><span class="w"> </span><span class="n">response</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">response</span><span class="p">.</span><span class="na">statusCode</span><span class="p">());</span>
 </span></code></pre></div>
-<p>The buffered response view has <code>bytes()</code>, <code>body(Class)</code>, <code>body(Type)</code>, and <code>bodyList(Class)</code>; reads can be repeated without sending another request.</p>
+<p>The buffered response view has <code>bytes()</code>, <code>body(Class)</code>, and <code>body(TypeReference)</code>; reads can be repeated without sending another request.</p>
 <p>Other exception codes are <code>TRANSPORT</code>, <code>TIMEOUT</code>, <code>INTERRUPTED</code>, <code>CONVERSION</code>, and <code>CLOSED</code>. Causes are preserved. Interrupted calls restore the thread's interrupt flag. Invalid request arguments fail before transport execution.</p>
 
 
@@ -640,7 +631,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 5, 2026 10:01:18 UTC">December 5, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 09:31:35 UTC">December 7, 2026</span>
   </span>
 
     
