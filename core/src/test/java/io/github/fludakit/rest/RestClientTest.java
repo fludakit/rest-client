@@ -3,8 +3,11 @@ package io.github.fludakit.rest;
 import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.ClientHttpResponse;
 import io.github.fludakit.rest.connector.HttpClientConnector;
+import io.github.fludakit.rest.connector.StreamingClientHttpResponse;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
@@ -144,12 +147,48 @@ class RestClientTest {
         try (var client = client(connector)) {
             assertNull(client.get().uri("/").retrieve().body(String.class));
             assertEquals(0, client.get().uri("/").retrieve().body(byte[].class).length);
+            assertNull(client.get().uri("/").retrieve().body(InputStream.class));
             assertEquals(List.of(), client.get().uri("/").retrieve()
                     .body(new TypeReference<List<String>>() {}));
             connector.response = response(200, "text/plain", "hello");
             assertNull(client.head().uri("/").retrieve().body(String.class));
             assertEquals("hellohello", client.get().uri("/").exchange((request, response) ->
                     response.body(String.class) + response.body(new TypeReference<String>() {})));
+        }
+    }
+
+    @Test
+    void transfersStreamingBodyOwnershipAndClosesAfterConversion() throws Exception {
+        var closed = new ArrayList<AtomicInteger>();
+        var connector = new HttpClientConnector() {
+            @Override
+            public ClientHttpResponse execute(ClientHttpRequest request) {
+                throw new AssertionError("Streaming execution expected");
+            }
+
+            @Override
+            public StreamingClientHttpResponse executeStreaming(ClientHttpRequest request) {
+                var closeCount = new AtomicInteger();
+                closed.add(closeCount);
+                InputStream body = new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8)) {
+                    @Override
+                    public void close() {
+                        closeCount.incrementAndGet();
+                    }
+                };
+                return new StreamingClientHttpResponse(200,
+                        new HttpHeaders(Map.of("Content-Type", List.of("text/plain"))), body);
+            }
+        };
+        try (var client = client(connector)) {
+            InputStream body = client.get().uri("/").retrieve().body(InputStream.class);
+            assertEquals(0, closed.getFirst().get());
+            assertEquals("hello", new String(body.readAllBytes(), StandardCharsets.UTF_8));
+            body.close();
+            assertEquals(1, closed.getFirst().get());
+
+            assertEquals("hello", client.get().uri("/").retrieve().body(String.class));
+            assertEquals(1, closed.getLast().get());
         }
     }
 

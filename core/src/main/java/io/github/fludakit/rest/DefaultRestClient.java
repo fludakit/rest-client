@@ -4,6 +4,7 @@ import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.ClientHttpResponse;
 import io.github.fludakit.rest.connector.HttpClientConnector;
 import io.github.fludakit.rest.connector.JdkHttpClientConnector;
+import io.github.fludakit.rest.connector.StreamingClientHttpResponse;
 import io.github.fludakit.rest.converter.ByteArrayHttpMessageConverter;
 import io.github.fludakit.rest.converter.HttpInputMessage;
 import io.github.fludakit.rest.converter.HttpMessageConverter;
@@ -11,7 +12,10 @@ import io.github.fludakit.rest.converter.HttpOutputMessage;
 import io.github.fludakit.rest.converter.GenericHttpMessageConverter;
 import io.github.fludakit.rest.converter.StringHttpMessageConverter;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
@@ -306,6 +310,20 @@ final class DefaultRestClient implements RestClient {
         }
     }
 
+    private StreamingResponse executeStreaming(ClientHttpRequest request) {
+        checkOpen();
+        try {
+            return new StreamingResponse(connector.executeStreaming(request), request.method());
+        } catch (HttpTimeoutException exception) {
+            throw new RestClientException(RestClientException.Code.TIMEOUT, "HTTP request timed out", exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new RestClientException(RestClientException.Code.INTERRUPTED, "HTTP request interrupted", exception);
+        } catch (IOException exception) {
+            throw new RestClientException(RestClientException.Code.TRANSPORT, "HTTP transport failed", exception);
+        }
+    }
+
     private final class Retrieval implements ResponseSpec {
 
         private final Request request;
@@ -323,24 +341,32 @@ final class DefaultRestClient implements RestClient {
 
         private Response response() {
             ClientHttpRequest encoded = request.prepare();
-            Response response = execute(encoded);
-            for (var rule : handlers) {
-                if (rule.predicate.test(response.statusCode())) {
-                    rule.handler.handle(encoded, response);
-                    return response;
+            StreamingResponse response = executeStreaming(encoded);
+            try {
+                for (var rule : handlers) {
+                    if (rule.predicate.test(response.statusCode())) {
+                        BufferedResponse buffered = buffer(response);
+                        rule.handler.handle(encoded, buffered);
+                        return buffered;
+                    }
                 }
-            }
-            for (var rule : statusRules) {
-                if (rule.predicate.test(response.statusCode())) {
-                    rule.handler.handle(encoded, response);
-                    return response;
+                for (var rule : statusRules) {
+                    if (rule.predicate.test(response.statusCode())) {
+                        BufferedResponse buffered = buffer(response);
+                        rule.handler.handle(encoded, buffered);
+                        return buffered;
+                    }
                 }
+                if (response.statusCode() >= 400) {
+                    BufferedResponse buffered = buffer(response);
+                    throw new RestClientException(new ResponseEntity<>(
+                            buffered.statusCode(), buffered.headers(), buffered.bytes()));
+                }
+                return response;
+            } catch (RuntimeException | Error failure) {
+                closeAfterFailure(response, failure);
+                throw failure;
             }
-            if (response.statusCode() >= 400) {
-                throw new RestClientException(
-                        new ResponseEntity<>(response.statusCode(), response.headers(), response.bytes()));
-            }
-            return response;
         }
 
         @Override
@@ -382,11 +408,14 @@ final class DefaultRestClient implements RestClient {
         private final boolean empty;
 
         BufferedResponse(ClientHttpResponse response, String method) {
-            status = response.statusCode();
-            byte[] bytes = method.equalsIgnoreCase("HEAD") || status == 204 || status == 304
-                    ? new byte[0]
-                    : response.body();
-            input = new HttpInputMessage(response.headers(), bytes);
+            this(response.statusCode(), response.headers(),
+                    method.equalsIgnoreCase("HEAD") || response.statusCode() == 204 || response.statusCode() == 304
+                            ? new byte[0] : response.body());
+        }
+
+        BufferedResponse(int status, HttpHeaders headers, byte[] bytes) {
+            this.status = status;
+            input = new HttpInputMessage(headers, bytes);
             empty = bytes.length == 0;
         }
 
@@ -407,55 +436,164 @@ final class DefaultRestClient implements RestClient {
 
         @Override
         public <T> T body(Class<T> type) {
-            return decode(type, null);
+            return DefaultRestClient.this.decode(type, null, input, empty);
         }
 
         @Override
         public <T> T body(TypeReference<T> type) {
             TypeReference<T> declaredType = Objects.requireNonNull(type, "type");
-            return decode(declaredType.getRawType(), declaredType);
+            return DefaultRestClient.this.decode(declaredType.getRawType(), declaredType, input, empty);
+        }
+    }
+
+    private final class StreamingResponse implements Response {
+
+        private final StreamingClientHttpResponse response;
+        private final String method;
+
+        StreamingResponse(StreamingClientHttpResponse response, String method) {
+            this.response = response;
+            this.method = method;
+        }
+
+        @Override
+        public int statusCode() {
+            return response.statusCode();
+        }
+
+        @Override
+        public HttpHeaders headers() {
+            return response.headers();
+        }
+
+        @Override
+        public byte[] bytes() {
+            if (isEmpty()) {
+                closeResponse();
+                return new byte[0];
+            }
+            try (response) {
+                return response.body().readAllBytes();
+            } catch (IOException exception) {
+                throw transportReadFailure(exception);
+            }
+        }
+
+        @Override
+        public <T> T body(Class<T> type) {
+            return body(type, null);
+        }
+
+        @Override
+        public <T> T body(TypeReference<T> type) {
+            TypeReference<T> declaredType = Objects.requireNonNull(type, "type");
+            return body(declaredType.getRawType(), declaredType);
         }
 
         @SuppressWarnings("unchecked")
-        private <T> T decode(Class<?> bodyClass, TypeReference<?> bodyType) {
-            if (bodyClass == Void.class || bodyClass == void.class) {
-                return null;
+        private <T> T body(Class<?> bodyClass, TypeReference<?> bodyType) {
+            if (isEmpty()) {
+                closeResponse();
+                return decode(bodyClass, bodyType, new HttpInputMessage(headers(), new byte[0]), true);
             }
-            if (empty) {
-                if (bodyClass == byte[].class) {
-                    return (T) new byte[0];
-                }
-                if (bodyClass == List.class) {
-                    return (T) List.of();
-                }
-                return null;
-            }
-            try {
-                String contentType = headers().first("Content-Type");
-                MediaType mediaType = contentType == null
-                        ? MediaType.APPLICATION_OCTET_STREAM
-                        : MediaType.parse(contentType);
-                for (var converter : converters) {
-                    boolean canRead = bodyType != null && converter instanceof GenericHttpMessageConverter generic
-                            ? generic.canRead(bodyType, mediaType)
-                            : converter.canRead(bodyClass, mediaType);
-                    if (canRead) {
-                        Object result = bodyType != null && converter instanceof GenericHttpMessageConverter generic
-                                ? generic.read(bodyType, input)
-                                : converter.read(bodyClass, input);
-                        if (result != null) {
-                            result = RequestTypes.boxed(bodyClass).cast(result);
-                        }
-                        return (T) result;
+            if (bodyClass == InputStream.class) {
+                return (T) new FilterInputStream(response.body()) {
+                    @Override
+                    public void close() throws IOException {
+                        response.close();
                     }
-                }
-                String typeName = bodyType == null ? bodyClass.getTypeName() : bodyType.getType().getTypeName();
-                throw new IllegalArgumentException("No reader for " + typeName + " and " + mediaType);
-            } catch (IOException | RuntimeException exception) {
-                String typeName = bodyType == null ? bodyClass.getTypeName() : bodyType.getType().getTypeName();
-                throw conversion("Could not decode response as " + typeName, exception);
+                };
+            }
+            try (response) {
+                return decode(bodyClass, bodyType, new HttpInputMessage(headers(), response.body()), false);
+            } catch (IOException exception) {
+                throw transportReadFailure(exception);
             }
         }
+
+        private boolean isEmpty() {
+            return method.equalsIgnoreCase("HEAD") || statusCode() == 204 || statusCode() == 304
+                    || "0".equals(headers().first("Content-Length"));
+        }
+
+        private void closeResponse() {
+            try {
+                response.close();
+            } catch (IOException exception) {
+                throw transportReadFailure(exception);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T decode(Class<?> bodyClass, TypeReference<?> bodyType, HttpInputMessage input, boolean empty) {
+        if (bodyClass == Void.class || bodyClass == void.class) {
+            return null;
+        }
+        if (empty) {
+            if (bodyClass == byte[].class) {
+                return (T) new byte[0];
+            }
+            if (bodyClass == List.class) {
+                return (T) List.of();
+            }
+            return null;
+        }
+        if (bodyClass == InputStream.class) {
+            return (T) input.body();
+        }
+        try {
+            String contentType = input.headers().first("Content-Type");
+            MediaType mediaType = contentType == null
+                    ? MediaType.APPLICATION_OCTET_STREAM
+                    : MediaType.parse(contentType);
+            for (var converter : converters) {
+                boolean canRead = bodyType != null && converter instanceof GenericHttpMessageConverter generic
+                        ? generic.canRead(bodyType, mediaType)
+                        : converter.canRead(bodyClass, mediaType);
+                if (canRead) {
+                    Object result = bodyType != null && converter instanceof GenericHttpMessageConverter generic
+                            ? generic.read(bodyType, input)
+                            : converter.read(bodyClass, input);
+                    if (result != null) {
+                        result = RequestTypes.boxed(bodyClass).cast(result);
+                    }
+                    return (T) result;
+                }
+            }
+            String typeName = bodyType == null ? bodyClass.getTypeName() : bodyType.getType().getTypeName();
+            throw new IllegalArgumentException("No reader for " + typeName + " and " + mediaType);
+        } catch (IOException | RuntimeException exception) {
+            if (exception instanceof UncheckedIOException ioException) {
+                throw transportReadFailure(ioException.getCause());
+            }
+            String typeName = bodyType == null ? bodyClass.getTypeName() : bodyType.getType().getTypeName();
+            throw conversion("Could not decode response as " + typeName, exception);
+        }
+    }
+
+    private BufferedResponse buffer(StreamingResponse response) {
+        try (response.response) {
+            byte[] bytes = response.method.equalsIgnoreCase("HEAD")
+                    || response.statusCode() == 204 || response.statusCode() == 304
+                    ? new byte[0] : response.response.body().readAllBytes();
+            return new BufferedResponse(response.statusCode(), response.headers(), bytes);
+        } catch (IOException exception) {
+            throw transportReadFailure(exception);
+        }
+    }
+
+    private static void closeAfterFailure(StreamingResponse response, Throwable failure) {
+        try {
+            response.response.close();
+        } catch (IOException closeFailure) {
+            failure.addSuppressed(closeFailure);
+        }
+    }
+
+    private static RestClientException transportReadFailure(IOException cause) {
+        return new RestClientException(RestClientException.Code.TRANSPORT,
+                "Failed while reading HTTP response body", cause);
     }
 
     private record StatusRule(IntPredicate predicate, StatusHandler handler) {

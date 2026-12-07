@@ -12,6 +12,19 @@
 
 `ResponseEntity` is a FluDa type with `statusCode()`, `headers()`, and `body()`. An absent single body is null, absent bytes become an empty array, and an absent list becomes an empty list. HEAD, 204, and 304 responses have no decoded body.
 
+The JDK connector receives response bodies as live streams. Message converters consume that stream
+to produce the requested value; converters such as the byte-array converter materialize the body
+because that is the requested result type. Requesting `InputStream.class` returns the live response
+body without consuming it. The caller owns that stream and must close it to release the response:
+
+```java
+try (InputStream stream = client.get().uri("large-file").retrieve().body(InputStream.class)) {
+    stream.transferTo(destination);
+}
+```
+
+`toEntity(InputStream.class)` follows the same ownership rule for `ResponseEntity.body()`.
+
 ## Declared types
 
 Use `TypeReference` for parameterized responses, including lists and nested types:
@@ -50,6 +63,9 @@ int status = client.get().uri("health")
         .exchange((request, response) -> response.statusCode());
 ```
 
-The buffered response view has `bytes()`, `body(Class)`, and `body(TypeReference)`; reads can be repeated without sending another request.
+The response view passed to `exchange` and status handlers is buffered and repeatable. Its `bytes()`,
+`body(Class)`, and `body(TypeReference)` methods can be called repeatedly without sending another
+request. `retrieve()` response conversion instead reads the live transport stream; only an
+`InputStream` result escapes the call and remains the caller's responsibility to close.
 
 Other exception codes are `TRANSPORT`, `TIMEOUT`, `INTERRUPTED`, `CONVERSION`, and `CLOSED`. Causes are preserved. Interrupted calls restore the thread's interrupt flag. Invalid request arguments fail before transport execution.

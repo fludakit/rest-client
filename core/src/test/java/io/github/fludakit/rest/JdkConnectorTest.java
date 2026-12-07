@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -78,6 +80,19 @@ class JdkConnectorTest {
                 exchange.sendResponseHeaders(204, -1);
             }
         });
+        server.createContext("/stream", exchange -> {
+            try (exchange) {
+                exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+                exchange.sendResponseHeaders(200, 0);
+                exchange.getResponseBody().write("first\n".getBytes(StandardCharsets.UTF_8));
+                exchange.getResponseBody().flush();
+                try {
+                    release.await();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
     }
@@ -118,6 +133,23 @@ class JdkConnectorTest {
                     .timeout(Duration.ofMillis(150)).retrieve().toBodilessEntity());
             assertEquals(RestClientException.Code.TIMEOUT, timeout.getCode());
             release.countDown();
+        }
+    }
+
+    @Test
+    void returnsLiveResponseStreamBeforeTheServerFinishesWriting() throws Exception {
+        try (var client = RestClient.builder().baseUrl(base).build();
+             var reader = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                var firstChunk = reader.submit(() -> {
+                    try (InputStream body = client.get().uri("stream").retrieve().body(InputStream.class)) {
+                        return new String(body.readNBytes(6), StandardCharsets.UTF_8);
+                    }
+                });
+                assertEquals("first\n", firstChunk.get(3, TimeUnit.SECONDS));
+            } finally {
+                release.countDown();
+            }
         }
     }
 

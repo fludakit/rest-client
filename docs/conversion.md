@@ -27,6 +27,6 @@ JSON-B is optional. No provider is discovered automatically when building the cl
 
 ## Custom converters
 
-Use `messageConverters` to append, remove, replace, or reorder converters. Configuration is copied at build time. Shared converters must support concurrent use. Input streams read buffered data; output streams collect buffered data, so converters have no connection lifecycle to manage.
+Use `messageConverters` to append, remove, replace, or reorder converters. Configuration is copied at build time. Shared converters must support concurrent use. Response converters read from the live transport stream; output streams collect buffered request data. The REST client closes response streams after conversion, except when the requested result is `InputStream`, whose lifecycle transfers to the caller.
 
 Implement `HttpMessageConverter` for a class-based conversion. Implement `GenericHttpMessageConverter` when conversion needs parameterized type information; its class-based methods delegate to its `TypeReference` methods.

@@ -13,7 +13,9 @@ import java.util.function.IntPredicate;
 
 /**
  * Fluent synchronous REST client. Built clients are shareable when supplied extensions are
- * thread-safe. Builders and request specifications are not thread-safe. All bodies are buffered.
+ * thread-safe. Builders and request specifications are not thread-safe. Request bodies are
+ * buffered. Response converters read from the transport stream; requesting
+ * {@link java.io.InputStream} transfers ownership of the live response body to the caller.
  *
  * <pre>{@code
  * try (RestClient client = RestClient.create()) {
@@ -310,7 +312,8 @@ public interface RestClient extends AutoCloseable {
          *
          * @param type expected body type
          * @param <T> body type
-         * @return the converted body, or {@code null} when the body is empty
+         * @return the converted body, or {@code null} when the body is empty; for
+         * {@code InputStream.class}, the live response stream, which the caller must close
          */
         <T> T body(Class<T> type);
 
@@ -319,7 +322,8 @@ public interface RestClient extends AutoCloseable {
          *
          * @param type expected body type
          * @param <T> body type
-         * @return the converted body, or {@code null} when the body is empty
+         * @return the converted body, or {@code null} when the body is empty; if the captured
+         * type is {@code InputStream}, the caller must close the returned stream
          */
         <T> T body(TypeReference<T> type);
 
@@ -328,7 +332,8 @@ public interface RestClient extends AutoCloseable {
          *
          * @param type expected body type
          * @param <T> body type
-         * @return the response entity
+         * @return the response entity; close its body when the requested type is
+         * {@code InputStream.class}
          */
         <T> ResponseEntity<T> toEntity(Class<T> type);
 
@@ -337,7 +342,7 @@ public interface RestClient extends AutoCloseable {
          *
          * @param type expected body type
          * @param <T> body type
-         * @return the response entity
+         * @return the response entity; close its body if it is an {@code InputStream}
          */
         <T> ResponseEntity<T> toEntity(TypeReference<T> type);
 

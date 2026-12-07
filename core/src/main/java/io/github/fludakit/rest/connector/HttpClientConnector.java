@@ -1,5 +1,6 @@
 package io.github.fludakit.rest.connector;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
 /**
@@ -17,6 +18,22 @@ public interface HttpClientConnector extends AutoCloseable {
      * @throws InterruptedException when the calling thread is interrupted
      */
     ClientHttpResponse execute(ClientHttpRequest request) throws IOException, InterruptedException;
+
+    /**
+     * Executes one request and returns a response with a live body stream. The default adapts
+     * buffered-only connectors; streaming connectors should override this method.
+     *
+     * @param request encoded request
+     * @return response whose body stream is owned by the response
+     * @throws IOException when transport fails
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    default StreamingClientHttpResponse executeStreaming(ClientHttpRequest request)
+            throws IOException, InterruptedException {
+        ClientHttpResponse response = execute(request);
+        return new StreamingClientHttpResponse(response.statusCode(), response.headers(),
+                new ByteArrayInputStream(response.body()));
+    }
 
     /**
      * Releases resources owned by this connector. Borrowed resources must remain open.
