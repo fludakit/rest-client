@@ -1,11 +1,9 @@
 package io.github.fludakit.rest;
 
-import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -20,14 +18,9 @@ class OptionalJsonbTest {
 
     @Test
     void plainClientLoadsWithoutJsonbApi() throws Exception {
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/", exchange -> {
-            try (exchange) {
-                byte[] bytes = "hello".getBytes(StandardCharsets.UTF_8);
-                exchange.sendResponseHeaders(200, bytes.length);
-                exchange.getResponseBody().write(bytes);
-            }
-        });
+        var server = new TomcatTestServer();
+        server.on("/", (request, response) -> TomcatTestServer.respond(response, 200, "text/plain;charset=UTF-8",
+                "hello".getBytes(StandardCharsets.UTF_8)));
         server.start();
         URL classes = RestClient.class.getProtectionDomain().getCodeSource().getLocation();
         try (var isolated = new URLClassLoader(new URL[]{classes}, ClassLoader.getPlatformClassLoader())) {
@@ -36,8 +29,7 @@ class OptionalJsonbTest {
             try (var client = (AutoCloseable) api.getMethod("create").invoke(null)) {
                 Object request = api.getMethod("get").invoke(client);
                 Class<?> requestApi = isolated.loadClass("io.github.fludakit.rest.RestClient$RequestSpec");
-                requestApi.getMethod("uri", URI.class).invoke(request,
-                        URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/"));
+                requestApi.getMethod("uri", URI.class).invoke(request, URI.create(server.base()));
                 Object retrieval = requestApi.getMethod("retrieve").invoke(request);
                 Class<?> responseApi = isolated.loadClass("io.github.fludakit.rest.RestClient$ResponseSpec");
                 assertEquals("hello", responseApi.getMethod("body", Class.class).invoke(retrieval, String.class));
@@ -50,7 +42,7 @@ class OptionalJsonbTest {
             assertEquals(true, converterType.getMethod("canRead", Class.class, mediaType)
                     .invoke(converter, String.class, null));
         } finally {
-            server.stop(0);
+            server.close();
         }
     }
 

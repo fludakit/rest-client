@@ -72,8 +72,9 @@ Run the full verification, including packaging and ModiTect module descriptor ge
 
 On Windows, use `.\mvnw.cmd` in place of `./mvnw`.
 
-Test behavior through the public client or connector interface. HTTP tests must use loopback servers rather than
-external endpoints. Tests use Weld for CDI and require no external services or containers. Preserve coverage for
+Test behavior through the public client or connector interface. HTTP tests run against embedded Tomcat started by the
+`TomcatTestServer` fixture, which binds to the loopback interface; never call external endpoints. Tests use Weld for
+CDI and require no external services or containers. Preserve coverage for
 using the core without JSON-B and for declared response types, conversion, and resource disposal when changing
 those behaviors.
 
