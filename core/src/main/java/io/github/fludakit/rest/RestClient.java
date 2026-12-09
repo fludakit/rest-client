@@ -2,8 +2,10 @@ package io.github.fludakit.rest;
 
 import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.HttpClientConnector;
+import io.github.fludakit.rest.connector.StreamingClientHttpResponse;
 import io.github.fludakit.rest.converter.HttpMessageConverter;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
@@ -147,9 +149,8 @@ public interface RestClient extends AutoCloseable {
         Builder defaultHeader(String name, String... values);
 
         /**
-         * Adds a request interceptor. Interceptors run in registration order for every request,
-         * after request encoding and before the connector executes it. If an interceptor throws,
-         * the request is aborted and the exception is propagated.
+         * Adds an interceptor to the request/response execution chain. Interceptors run in
+         * registration order for every request and may modify the request or returned response.
          *
          * @param interceptor interceptor to apply
          * @return this builder
@@ -278,18 +279,42 @@ public interface RestClient extends AutoCloseable {
     }
 
     /**
-     * Applies cross-cutting request behavior before transport execution.
+     * Intercepts a request and its response. An interceptor can modify request metadata, delegate
+     * to the next interceptor, and inspect or replace the returned response. Returning without
+     * calling {@code execution.execute()} short-circuits the transport. If an interceptor throws
+     * after execution, it must close any response it received.
      * Implementations must be thread-safe when their client is shared between threads.
      */
     @FunctionalInterface
     interface RequestInterceptor {
 
         /**
-         * Inspects or modifies request method, URI, and headers.
+         * Intercepts the request and downstream response.
          *
          * @param request mutable request metadata
+         * @param execution executes the next interceptor or connector
+         * @return the response to return to the caller
+         * @throws IOException when request or response processing fails
+         * @throws InterruptedException when the calling thread is interrupted
          */
-        void intercept(RequestInterceptorSpec request);
+        StreamingClientHttpResponse intercept(RequestInterceptorSpec request, RequestExecution execution)
+                throws IOException, InterruptedException;
+    }
+
+    /**
+     * Continues a request through the remaining interceptors and connector.
+     */
+    @FunctionalInterface
+    interface RequestExecution {
+
+        /**
+         * Executes the downstream request chain.
+         *
+         * @return the live response
+         * @throws IOException when transport fails
+         * @throws InterruptedException when the calling thread is interrupted
+         */
+        StreamingClientHttpResponse execute() throws IOException, InterruptedException;
     }
 
     /**

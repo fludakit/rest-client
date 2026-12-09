@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -141,32 +142,39 @@ class RestClientTest {
     void appliesRequestInterceptorsInOrderAndAllowsRequestMutation() {
         var connector = new RecordingConnector();
         var order = new ArrayList<String>();
+        ResponseEntity<String> result;
         try (var client = RestClient.builder()
                 .baseUrl("https://example.test/api/")
                 .defaultHeader("X-Tag", "default")
                 .connector(connector)
-                .requestInterceptor(request -> {
+                .requestInterceptor((request, execution) -> {
                     order.add("first");
                     assertEquals("GET", request.method());
                     assertEquals("https://example.test/api/pets", request.uri().toString());
                     request.method("PATCH")
                             .uri(URI.create("https://other.test/pets"))
                             .header("X-Order", "first");
+                    var response = execution.execute();
+                    var responseHeaders = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
+                    responseHeaders.putAll(response.headers().asMap());
+                    responseHeaders.put("X-Intercepted", List.of("yes"));
+                    return response.withHeaders(new HttpHeaders(responseHeaders)).withStatusCode(202);
                 })
-                .requestInterceptor(request -> {
+                .requestInterceptor((request, execution) -> {
                     order.add("second");
                     assertEquals("PATCH", request.method());
                     assertEquals(List.of("default"), request.headers().get("X-Tag"));
                     request.setHeader("X-Tag", "intercepted");
+                    return execution.execute();
                 })
                 .build()) {
-            client.get().uri("pets")
+            result = client.get().uri("pets")
                     .header("X-Request", "initial")
                     .headers(headers -> {
                         assertEquals(List.of("initial"), headers.headers().get("X-Request"));
                         headers.setHeader("X-Request", "yes").header("X-Request", "extra");
                     })
-                    .retrieve().toBodilessEntity();
+                    .retrieve().toEntity(String.class);
         }
         assertEquals(List.of("first", "second"), order);
         ClientHttpRequest request = connector.requests.getFirst();
@@ -175,6 +183,9 @@ class RestClientTest {
         assertEquals(List.of("intercepted"), request.headers().get("X-Tag"));
         assertEquals(List.of("first"), request.headers().get("X-Order"));
         assertEquals(List.of("yes", "extra"), request.headers().get("X-Request"));
+        assertEquals(202, result.statusCode());
+        assertEquals("hello", result.body());
+        assertEquals(List.of("yes"), result.headers().get("X-Intercepted"));
     }
 
     @Test
@@ -187,7 +198,7 @@ class RestClientTest {
                     sends.incrementAndGet();
                     return response(200, "text/plain", "unexpected");
                 })
-                .requestInterceptor(request -> {
+                .requestInterceptor((request, execution) -> {
                     throw failure;
                 })
                 .build()) {
@@ -195,6 +206,79 @@ class RestClientTest {
                     () -> client.get().uri("pets").retrieve().body(String.class)));
         }
         assertEquals(0, sends.get());
+    }
+
+    @Test
+    void closesResponseWhenInterceptorFailsAfterExecution() {
+        var closed = new AtomicInteger();
+        var failure = new IllegalStateException("response processing failed");
+        HttpClientConnector connector = new HttpClientConnector() {
+            @Override
+            public ClientHttpResponse execute(ClientHttpRequest request) {
+                throw new AssertionError("Streaming execution expected");
+            }
+
+            @Override
+            public StreamingClientHttpResponse executeStreaming(ClientHttpRequest request) {
+                InputStream body = new ByteArrayInputStream("body".getBytes(StandardCharsets.UTF_8)) {
+                    @Override
+                    public void close() {
+                        closed.incrementAndGet();
+                    }
+                };
+                return new StreamingClientHttpResponse(200, HttpHeaders.empty(), body);
+            }
+        };
+        try (var client = RestClient.builder()
+                .baseUrl("https://example.test/")
+                .connector(connector)
+                .requestInterceptor((request, execution) -> {
+                    execution.execute();
+                    throw failure;
+                })
+                .build()) {
+            assertSame(failure, assertThrows(IllegalStateException.class,
+                    () -> client.get().uri("pets").retrieve().body(String.class)));
+        }
+        assertEquals(1, closed.get());
+    }
+
+    @Test
+    void requestInterceptorCanShortCircuitWithAResponse() {
+        var sends = new AtomicInteger();
+        try (var client = RestClient.builder()
+                .baseUrl("https://example.test/")
+                .connector(request -> {
+                    sends.incrementAndGet();
+                    return response(500, "text/plain", "should not execute");
+                })
+                .requestInterceptor((request, execution) -> new StreamingClientHttpResponse(
+                        200,
+                        new HttpHeaders(Map.of("Content-Type", List.of("text/plain"))),
+                        new ByteArrayInputStream("cached".getBytes(StandardCharsets.UTF_8))))
+                .build()) {
+            assertEquals("cached", client.get().uri("pets").retrieve().body(String.class));
+        }
+        assertEquals(0, sends.get());
+    }
+
+    @Test
+    void exchangeReceivesTheInterceptedRequest() {
+        var connector = new RecordingConnector();
+        try (var client = RestClient.builder()
+                .baseUrl("https://example.test/")
+                .connector(connector)
+                .requestInterceptor((request, execution) -> {
+                    request.method("PATCH").uri(URI.create("https://other.test/changed"));
+                    return execution.execute();
+                })
+                .build()) {
+            String result = client.get().uri("original").exchange((request, response) ->
+                    request.method() + " " + request.uri());
+            assertEquals("PATCH https://other.test/changed", result);
+        }
+        assertEquals("PATCH", connector.requests.getFirst().method());
+        assertEquals("https://other.test/changed", connector.requests.getFirst().uri().toString());
     }
 
     @Test

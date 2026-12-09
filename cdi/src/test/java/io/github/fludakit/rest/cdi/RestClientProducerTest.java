@@ -189,7 +189,10 @@ class RestClientProducerTest {
         @Override
         public void customize(RestClient.Builder builder) {
             builder.defaultHeader("X-Trace", "one")
-                    .requestInterceptor(request -> request.header("X-Intercepted", "yes"));
+                    .requestInterceptor((request, execution) -> {
+                        request.header("X-Intercepted", "yes");
+                        return execution.execute();
+                    });
         }
     }
 

@@ -2,6 +2,7 @@ package io.github.fludakit.rest.connector;
 
 import io.github.fludakit.rest.HttpHeaders;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
@@ -46,6 +47,38 @@ public final class StreamingClientHttpResponse implements AutoCloseable {
      */
     public InputStream body() {
         return body;
+    }
+
+    /**
+     * Creates a response with replacement headers and shared body ownership.
+     * Close the returned response to close this response's body.
+     *
+     * @param headers replacement headers
+     * @return a response with the supplied headers
+     */
+    public StreamingClientHttpResponse withHeaders(HttpHeaders headers) {
+        return withMetadata(statusCode, headers);
+    }
+
+    /**
+     * Creates a response with a replacement status code and shared body ownership.
+     * Close the returned response to close this response's body.
+     *
+     * @param statusCode replacement HTTP status
+     * @return a response with the supplied status
+     */
+    public StreamingClientHttpResponse withStatusCode(int statusCode) {
+        return withMetadata(statusCode, headers);
+    }
+
+    private StreamingClientHttpResponse withMetadata(int statusCode, HttpHeaders headers) {
+        InputStream ownedBody = new FilterInputStream(body) {
+            @Override
+            public void close() throws IOException {
+                StreamingClientHttpResponse.this.close();
+            }
+        };
+        return new StreamingClientHttpResponse(statusCode, headers, ownedBody);
     }
 
     @Override

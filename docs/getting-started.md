@@ -166,25 +166,27 @@ Calling `headers()` on a `HeadersSpec` reads an immutable snapshot; use the cons
 
 ### Request interceptors
 
-Register interceptors on the builder for cross-cutting request behavior. They run in registration order after request
-preparation and before the connector executes it. The `HeadersSpec` exposes the
-current method, resolved URI, and an immutable header snapshot, with methods to mutate them:
+Register interceptors on the builder for client-wide cross-cutting behavior. They run in registration order and wrap
+the transport execution. Each interceptor can inspect or change request metadata, continue the chain, and inspect or
+replace the response:
 
 ```java
 RestClient client = RestClient.builder()
         .baseUrl("https://api.example.com/")
-        .requestInterceptor(request -> {
+        .requestInterceptor((request, execution) -> {
             request.header("X-Trace-Id", traceId);
-            if (request.uri().getPath().startsWith("/admin/")) {
-                request.header("Authorization", "Bearer " + token);
-            }
+            var response = execution.execute();
+            return response.statusCode() == 401 ? response.withStatusCode(403) : response;
         })
         .build();
 ```
 
-Interceptors may also replace the method or URI, replace a header with `setHeader`, or remove one. Exceptions are
-propagated and prevent the connector from being called. Registering an interceptor from a CDI
-`RestClientCustomizer` works the same way; use one customizer when multiple interceptors need a specific order.
+The `RequestInterceptorSpec` exposes the current method, resolved URI, and header snapshot, with methods to mutate
+them. Calling `execution.execute()` continues through the remaining interceptors and connector; returning without
+calling it short-circuits the request. If an interceptor throws after receiving a response, the client closes that
+response. Interceptors can also be registered through CDI `RestClientCustomizer`; use one customizer when several
+interceptors need a specific order. As in Spring, `RestClient.mutate()` clones client configuration—it is not a
+per-request interceptor mechanism. Use request-spec methods such as `headers(Consumer)` for per-request changes.
 
 ### Execution and timeouts
 
