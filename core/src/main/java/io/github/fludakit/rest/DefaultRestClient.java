@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -156,15 +157,10 @@ final class DefaultRestClient implements RestClient {
         }
 
         @Override
-        public RequestSpec uri(UriBuilder uri) {
-            return uri(Objects.requireNonNull(uri, "uri").build());
-        }
-
-        @Override
-        public RequestSpec uri(Consumer<UriBuilder> configurer) {
+        public RequestSpec uri(Function<UriBuilder, URI> builder) {
+            Objects.requireNonNull(builder, "builder");
             UriBuilder uri = UriBuilder.create();
-            Objects.requireNonNull(configurer, "configurer").accept(uri);
-            return uri(uri);
+            return uri(builder.apply(uri));
         }
 
         @Override

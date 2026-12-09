@@ -92,39 +92,25 @@ class RestClientTest {
         var connector = new RecordingConnector();
         try (var client = client(connector)) {
             client.get().uri(builder -> builder
-                            .path("users", "a/b")
+                            .path("users/")
+                            .pathSegment("a/b")
                             .queryParam("q", "茶 &+")
                             .queryParam("tag", "one", "two")
                             .queryParam("empty", "")
-                            .queryParam("items", List.of("x/y", "你好")))
+                            .queryParam("items", List.of("x/y", "你好"))
+                            .build())
                     .retrieve().toBodilessEntity();
             assertEquals(
                     "https://example.test/api/users/a%2Fb?q=%E8%8C%B6%20%26%2B&tag=one&tag=two&empty=&items=x%2Fy&items=%E4%BD%A0%E5%A5%BD",
                     connector.requests.getLast().uri().toString());
 
-            client.get().uri(UriBuilder.from(URI.create("pets/already%20built"))
-                            .queryParam("redirect", "/a?b=c"))
+            client.get().uri(builder -> builder.pathSegment("detail").queryParam("q", "x/y").build())
                     .retrieve().toBodilessEntity();
-            assertEquals("https://example.test/api/pets/already%20built?redirect=%2Fa%3Fb%3Dc",
+            assertEquals("https://example.test/api/detail?q=x%2Fy",
                     connector.requests.getLast().uri().toString());
 
-            client.get().uri(UriBuilder.from(URI.create("https://other.test/v1/pets"))
-                            .path("detail"))
-                    .retrieve().toBodilessEntity();
-            assertEquals("https://other.test/v1/pets/detail",
-                    connector.requests.getLast().uri().toString());
-
-            client.get().uri(UriBuilder.from(URI.create("https://other.test"))
-                            .path("detail")
-                            .queryParam("existing", "one", null))
-                    .retrieve().toBodilessEntity();
-            assertEquals("https://other.test/detail?existing=one&existing=",
-                    connector.requests.getLast().uri().toString());
-
-            client.get().uri(UriBuilder.from(URI.create("pets/already%20built?one=a%2Fb"))
-                            .queryParam("two", "c/d"))
-                    .retrieve().toBodilessEntity();
-            assertEquals("https://example.test/api/pets/already%20built?one=a%2Fb&two=c%2Fd",
+            client.get().uri(URI.create("pets/already%20built?one=a%2Fb")).retrieve().toBodilessEntity();
+            assertEquals("https://example.test/api/pets/already%20built?one=a%2Fb",
                     connector.requests.getLast().uri().toString());
         }
     }

@@ -123,27 +123,28 @@ URI variables are encoded as data, including reserved characters and percent sig
 
 ### URI builder
 
-Use `UriBuilder` to compose path segments and query parameters without assembling an encoded query string:
+Like Spring's `RestClient`, the URI overload accepts a function that configures a URI builder and returns the built URI.
+Use `path` for slash-delimited path data, `pathSegment` for individual segments, and `queryParam` for query values:
 
 ```java
 client.get()
         .uri(builder -> builder
-                .path("users", "a/b")
+                .path("users/")
+                .pathSegment("a/b")
                 .queryParam("q", "茶 &+")
                 .queryParam("tag", "one", "two")
-                .queryParam("empty", ""))
+                .queryParam("empty", "")
+                .build())
         .retrieve()
         .toBodilessEntity();
 ```
 
 Each path segment and each parameter name/value is encoded as data, so reserved characters and Unicode are encoded
-once. Repeated `queryParam` calls or multiple values produce repeated names. A null or empty value produces `name=`.
-Start from an already-built URI with `UriBuilder.from(URI)` or `UriBuilder.from(String)` to preserve its existing
-encoded path and query while appending new segments or parameters.
+once. Use `uri(URI)` when passing an already-encoded URI; it is not encoded again. Repeated `queryParam` calls or
+multiple values produce repeated names. A null or empty value produces `name=`.
 
 The resulting URI follows the same base-relative and absolute composition rules as `uri(URI)`: relative builders
-resolve against the configured base URL, absolute builders override the base, and `/`-prefixed builders replace
-the base path according to `URI.resolve`.
+resolve against the configured base URL, while absolute URIs passed through `uri(URI)` override the base.
 
 ### Headers
 

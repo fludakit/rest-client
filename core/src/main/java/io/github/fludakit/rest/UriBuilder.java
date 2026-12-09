@@ -2,64 +2,59 @@ package io.github.fludakit.rest;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * Builds request URIs from path segments and query parameters.
- * Path segments and parameter names/values are encoded as data; already encoded
- * URIs supplied through {@link #from(URI)} or {@link #from(String)} are preserved.
+ * Builds request URIs by appending path data and query parameters.
+ * Path data and parameter names/values are encoded as data. This mutable builder is not
+ * thread-safe.
  */
 public final class UriBuilder {
 
-    private final URI template;
-    private final List<String> segments = new ArrayList<>();
+    private final StringBuilder path = new StringBuilder();
     private final List<QueryParameter> parameters = new ArrayList<>();
 
-    private UriBuilder(URI template) {
-        this.template = Objects.requireNonNull(template, "template");
+    private UriBuilder() {
+    }
+
+    static UriBuilder create() {
+        return new UriBuilder();
     }
 
     /**
-     * Starts building from an already-encoded URI.
+     * Appends path data, preserving slash separators and encoding each segment.
      *
-     * @param uri URI whose path, query, and fragment are preserved
-     * @return a new URI builder
-     */
-    public static UriBuilder from(URI uri) {
-        return new UriBuilder(uri);
-    }
-
-    /**
-     * Starts building from an already-encoded URI string.
-     *
-     * @param uri URI string whose path, query, and fragment are preserved
-     * @return a new URI builder
-     */
-    public static UriBuilder from(String uri) {
-        URI parsed = URI.create(Objects.requireNonNull(uri, "uri"));
-        return from(parsed);
-    }
-
-    /**
-     * Starts building a relative URI.
-     *
-     * @return a new URI builder
-     */
-    public static UriBuilder create() {
-        return from(URI.create(""));
-    }
-
-    /**
-     * Appends encoded path segments.
-     *
-     * @param segments segment values
+     * @param path path to append
      * @return this builder
      */
-    public UriBuilder path(String... segments) {
+    public UriBuilder path(String path) {
+        Objects.requireNonNull(path, "path");
+        String[] segments = path.split("/", -1);
+        for (int index = 0; index < segments.length; index++) {
+            if (index > 0) {
+                this.path.append('/');
+            }
+            this.path.append(RequestTypes.encode(segments[index]));
+        }
+        return this;
+    }
+
+    /**
+     * Appends path segments, encoding each segment as data.
+     *
+     * @param segments path segment values
+     * @return this builder
+     */
+    public UriBuilder pathSegment(String... segments) {
         Objects.requireNonNull(segments, "segments");
         for (String segment : segments) {
-            this.segments.add(Objects.requireNonNull(segment, "segment"));
+            Objects.requireNonNull(segment, "segment");
+            if (!path.isEmpty() && path.charAt(path.length() - 1) != '/') {
+                path.append('/');
+            }
+            path.append(RequestTypes.encode(segment));
         }
         return this;
     }
@@ -77,12 +72,6 @@ public final class UriBuilder {
         Objects.requireNonNull(values, "values");
         if (values.length == 0) {
             parameters.add(new QueryParameter(name, ""));
-        } else if (values.length == 1 && values[0] instanceof Iterable<?> iterable) {
-            return queryParams(name, iterable);
-        } else if (values.length == 1 && values[0] instanceof Object[] array) {
-            for (Object value : array) {
-                parameters.add(new QueryParameter(name, value == null ? "" : value.toString()));
-            }
         } else {
             for (Object value : values) {
                 parameters.add(new QueryParameter(name,
@@ -93,74 +82,43 @@ public final class UriBuilder {
     }
 
     /**
-     * Appends values for a query parameter. An empty iterable produces {@code name=}.
+     * Appends values for a query parameter. An empty collection produces {@code name=}.
      *
      * @param name parameter name
      * @param values parameter values
      * @return this builder
      */
-    public UriBuilder queryParams(String name, Iterable<?> values) {
+    public UriBuilder queryParam(String name, Collection<?> values) {
+        Objects.requireNonNull(name, "name");
         Objects.requireNonNull(values, "values");
-        boolean found = false;
-        for (Object value : values) {
-            found = true;
-            parameters.add(new QueryParameter(
-                    Objects.requireNonNull(name, "name"),
-                    value == null ? "" : value.toString()));
+        if (values.isEmpty()) {
+            parameters.add(new QueryParameter(name, ""));
+            return this;
         }
-        if (!found) {
-            parameters.add(new QueryParameter(Objects.requireNonNull(name, "name"), ""));
+        for (Object value : values) {
+            parameters.add(new QueryParameter(name, value == null ? "" : value.toString()));
         }
         return this;
     }
 
     /**
-     * Builds the composed URI without further encoding the preserved URI components.
+     * Builds the composed relative URI.
      *
      * @return the composed URI
      */
     public URI build() {
-        String rawPath = template.getRawPath();
-        if (rawPath == null) {
-            rawPath = "";
-        }
-        var resultPath = new StringBuilder(rawPath);
-        for (String segment : segments) {
-            if (resultPath.length() == 0 || resultPath.charAt(resultPath.length() - 1) != '/') {
-                if (resultPath.length() > 0) {
-                    resultPath.append('/');
-                } else if (template.getRawAuthority() != null) {
-                    resultPath.append('/');
-                }
-            }
-            resultPath.append(segment.isEmpty() ? "" : RequestTypes.encode(segment));
-        }
-
-        String rawQuery = template.getRawQuery();
-        var resultQuery = new StringBuilder(rawQuery == null ? "" : rawQuery);
+        var result = new StringBuilder(path);
         for (QueryParameter parameter : parameters) {
-            if (!resultQuery.isEmpty()) {
-                resultQuery.append('&');
-            }
-            resultQuery.append(RequestTypes.encode(parameter.name()))
+            result.append(result.indexOf("?") >= 0 ? '&' : '?');
+            result.append(RequestTypes.encode(parameter.name()))
                     .append('=')
                     .append(RequestTypes.encode(parameter.value()));
         }
-        var result = new StringBuilder();
-        if (template.getScheme() != null) {
-            result.append(template.getScheme()).append(':');
+        try {
+            return new URI(result.toString());
+        } catch (java.net.URISyntaxException exception) {
+            throw new IllegalArgumentException("Could not build URI", exception);
         }
-        if (template.getRawAuthority() != null) {
-            result.append("//").append(template.getRawAuthority());
-        }
-        result.append(resultPath);
-        if (!resultQuery.isEmpty()) {
-            result.append('?').append(resultQuery);
-        }
-        if (template.getRawFragment() != null) {
-            result.append('#').append(template.getRawFragment());
-        }
-        return URI.create(result.toString());
     }
 
     private record QueryParameter(String name, String value) {

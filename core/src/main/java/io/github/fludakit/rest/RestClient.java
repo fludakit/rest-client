@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
@@ -219,21 +220,13 @@ public interface RestClient extends AutoCloseable {
         RequestSpec uri(String template, Map<String, ?> variables);
 
         /**
-         * Uses a fluently composed URI. The URI is resolved against the configured base URL
-         * using the same rules as {@link #uri(URI)}.
+         * Builds a URI using a fluent builder. The result is resolved against the configured
+         * base URL using the same rules as {@link #uri(URI)}.
          *
-         * @param uri URI builder
+         * @param builder function that builds the URI
          * @return this specification
          */
-        RequestSpec uri(UriBuilder uri);
-
-        /**
-         * Configures and uses a URI builder.
-         *
-         * @param configurer configures the URI builder
-         * @return this specification
-         */
-        RequestSpec uri(Consumer<UriBuilder> configurer);
+        RequestSpec uri(Function<UriBuilder, URI> builder);
 
         /**
          * Adds a request header.
