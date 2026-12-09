@@ -562,7 +562,7 @@
 </span></code></pre></div>
 <p>Import <code>java.net.http.HttpClient</code> and <code>io.github.fludakit.rest.connector.JdkHttpClientConnector</code>. A connector supplied to the builder remains application-owned. A JDK client supplied to a connector also remains application-owned. The try-with-resources declaration above closes them in the appropriate order.</p>
 <h2 id="portable-transports">Portable transports<a class="headerlink" href="#portable-transports" title="Permanent link">&para;</a></h2>
-<p>Implement <code>HttpClientConnector.execute(ClientHttpRequest)</code> to return <code>ClientHttpResponse</code> for buffered use. The default <code>executeStreaming</code> adapts that response to a stream; connectors that support live bodies should override it and return <code>StreamingClientHttpResponse</code>. The response owns the stream and closes it when closed. Headers use FluDa's transport-neutral <code>HttpHeaders</code>; there are no JDK-specific request/response types in this contract.</p>
+<p>Implement <code>HttpClientConnector.execute(ClientHttpRequest)</code> to return <code>ClientHttpResponse</code> for buffered use. The default <code>executeStreaming</code> adapts that response to a stream; connectors that support live response bodies should override it and return <code>StreamingClientHttpResponse</code>. The response owns the stream and closes it when closed. For request streaming, call <code>ClientHttpRequest.bodyStream()</code> and close the returned stream after sending; calling <code>body()</code> intentionally materializes it. Headers use FluDa's transport-neutral <code>HttpHeaders</code>; there are no JDK-specific request/response types in this contract.</p>
 <p>The request contains method, absolute HTTP(S) URI, headers, encoded bytes, and optional request timeout. Implementations must honor the timeout when present, support concurrent requests, buffer the response, and release per-request resources before returning. Throw <code>IOException</code> for I/O failures, <code>HttpTimeoutException</code> for timeout failures, and <code>InterruptedException</code> for interrupted operations. Converter selection belongs in the fluent client, not the transport.</p>
 <p>Jakarta REST also supplies a client API, request builders, and message-body providers. A future connector can wrap that transport without changing callers of this client; the first stage uses the JDK transport and has no Jakarta REST dependency.</p>
 <h2 id="cdi">CDI<a class="headerlink" href="#cdi" title="Permanent link">&para;</a></h2>
@@ -616,7 +616,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 10:00:40 UTC">December 7, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 10:29:16 UTC">December 7, 2026</span>
   </span>
 
     
