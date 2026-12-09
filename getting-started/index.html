@@ -483,6 +483,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#uri-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URI builder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#headers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -770,6 +781,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#uri-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        URI builder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#headers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -913,6 +935,25 @@ install this version locally. The first stage contains <code>core</code> and <co
 <p>The JDK connector streams this body without building a byte array. A custom connector can use <code>ClientHttpRequest.bodyStream()</code> to stream it; <code>body()</code> intentionally materializes the full payload for compatibility.</p>
 <h3 id="uri-variables">URI variables<a class="headerlink" href="#uri-variables" title="Permanent link">&para;</a></h3>
 <p>URI variables are encoded as data, including reserved characters and percent signs. Supply a <code>URI</code> directly for a pre-encoded URI. Relative paths use standard <code>URI.resolve</code> behavior: a base ending in <code>/v1/</code> plus <code>pets</code> becomes <code>/v1/pets</code>; <code>/pets</code> replaces the base path, and a base ending in <code>/v1</code> treats <code>v1</code> as the final replaceable segment. An absolute request URI overrides the base.</p>
+<h3 id="uri-builder">URI builder<a class="headerlink" href="#uri-builder" title="Permanent link">&para;</a></h3>
+<p>Like Spring's <code>RestClient</code>, the URI overload accepts a function that configures a URI builder and returns the built URI.
+Use <code>path</code> for slash-delimited path data, <code>pathSegment</code> for individual segments, and <code>queryParam</code> for query values:</p>
+<div class="language-java highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">client</span><span class="p">.</span><span class="na">get</span><span class="p">()</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">        </span><span class="p">.</span><span class="na">uri</span><span class="p">(</span><span class="n">builder</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">builder</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">                </span><span class="p">.</span><span class="na">path</span><span class="p">(</span><span class="s">"users/"</span><span class="p">)</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">                </span><span class="p">.</span><span class="na">pathSegment</span><span class="p">(</span><span class="s">"a/b"</span><span class="p">)</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">                </span><span class="p">.</span><span class="na">queryParam</span><span class="p">(</span><span class="s">"q"</span><span class="p">,</span><span class="w"> </span><span class="s">"茶 &amp;+"</span><span class="p">)</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">                </span><span class="p">.</span><span class="na">queryParam</span><span class="p">(</span><span class="s">"tag"</span><span class="p">,</span><span class="w"> </span><span class="s">"one"</span><span class="p">,</span><span class="w"> </span><span class="s">"two"</span><span class="p">)</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">                </span><span class="p">.</span><span class="na">queryParam</span><span class="p">(</span><span class="s">"empty"</span><span class="p">,</span><span class="w"> </span><span class="s">""</span><span class="p">)</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">                </span><span class="p">.</span><span class="na">build</span><span class="p">())</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">        </span><span class="p">.</span><span class="na">retrieve</span><span class="p">()</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="w">        </span><span class="p">.</span><span class="na">toBodilessEntity</span><span class="p">();</span>
+</span></code></pre></div>
+<p>Each path segment and each parameter name/value is encoded as data, so reserved characters and Unicode are encoded
+once. Use <code>uri(URI)</code> when passing an already-encoded URI; it is not encoded again. Repeated <code>queryParam</code> calls or
+multiple values produce repeated names. A null or empty value produces <code>name=</code>.</p>
+<p>The resulting URI follows the same base-relative and absolute composition rules as <code>uri(URI)</code>: relative builders
+resolve against the configured base URL, while absolute URIs passed through <code>uri(URI)</code> override the base.</p>
 <h3 id="headers">Headers<a class="headerlink" href="#headers" title="Permanent link">&para;</a></h3>
 <p>Headers are case-insensitive and multi-valued. Request values replace matching defaults; repeated <code>header</code> calls append request values. <code>contentType</code> and <code>accept</code> set representation headers directly.</p>
 <h3 id="execution-and-timeouts">Execution and timeouts<a class="headerlink" href="#execution-and-timeouts" title="Permanent link">&para;</a></h3>
@@ -944,7 +985,7 @@ for transport customization and managed clients.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 7, 2026 10:29:16 UTC">December 7, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 9, 2026 04:25:23 UTC">December 9, 2026</span>
   </span>
 
     
