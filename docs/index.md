@@ -38,9 +38,9 @@ Import `io.github.fludakit.rest.RestClient`. Java 21 is the minimum runtime. The
 
 ## Scope
 
-This stage buffers request and response bodies in memory; it targets payloads that fit comfortably in the
-application's memory budget. Streaming, async execution, multipart, retries, and external configuration are outside
-this release.
+Request converter output is buffered by default; `streamBody` provides an opt-in streaming upload. Response
+converters read from the transport stream, and callers can request a live `InputStream` response. Async execution,
+multipart, retries, and external configuration are outside this release.
 
 ---
 

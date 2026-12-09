@@ -8,6 +8,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpRequest.BodyPublisher;
+import java.net.http.HttpRequest.BodyPublishers;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -69,10 +71,24 @@ public final class JdkHttpClientConnector implements HttpClientConnector {
             builder.timeout(request.timeout());
         }
         request.headers().asMap().forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
-        byte[] body = request.body();
-        builder.method(request.method(), body.length == 0
-                ? HttpRequest.BodyPublishers.noBody()
-                : HttpRequest.BodyPublishers.ofByteArray(body));
+        BodyPublisher bodyPublisher;
+        if (request.hasStreamingBody()) {
+            long contentLength = request.contentLength();
+            if (contentLength == 0) {
+                bodyPublisher = BodyPublishers.noBody();
+            } else {
+                bodyPublisher = BodyPublishers.ofInputStream(request::bodyStream);
+                if (contentLength > 0) {
+                    bodyPublisher = BodyPublishers.fromPublisher(bodyPublisher, contentLength);
+                }
+            }
+        } else {
+            byte[] body = request.body();
+            bodyPublisher = body.length == 0
+                    ? BodyPublishers.noBody()
+                    : BodyPublishers.ofByteArray(body);
+        }
+        builder.method(request.method(), bodyPublisher);
         return builder.build();
     }
 

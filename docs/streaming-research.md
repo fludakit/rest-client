@@ -20,9 +20,18 @@ The original connector returned only buffered [`ClientHttpResponse`](../core/src
 
 The JDK offers [`HttpResponse.BodyHandlers.ofInputStream()`](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpResponse.BodyHandlers.html) for a streaming transport body. The important change is not the parser alone: a streaming path must transfer ownership of that body to a closeable result and avoid closing the response when the initial request callback returns.
 
+## Spring request-body streaming
+
+Spring's [`RestClient` request-body documentation](https://github.com/spring-projects/spring-framework/blob/main/framework-docs/modules/ROOT/pages/integration/rest-clients.adoc) describes three body forms: an object converted by message converters, a `ParameterizedTypeReference`, or a callback that writes to an `OutputStream`. The callback is represented by [`StreamingHttpOutputMessage.Body`](https://github.com/spring-projects/spring-framework/blob/main/spring-web/src/main/java/org/springframework/http/StreamingHttpOutputMessage.java). Its contract distinguishes a streaming callback (`setBody`) from `getBody()`, which may aggregate the body before sending. `RestClientAdapter` also supports that callback as an HTTP-service-client method parameter.
+
+This is a streaming capability at the request seam, not a promise that every underlying client streams: the configured request factory determines whether bytes are written incrementally. Spring's [`ResourceHttpMessageConverter`](https://github.com/spring-projects/spring-framework/blob/main/spring-web/src/main/java/org/springframework/http/converter/ResourceHttpMessageConverter.java) copies resource content from its input stream to the request output; `InputStreamResource` is non-repeatable, so its length is not probed by consuming its stream.
+
+FluDa exposes the corresponding opt-in form as `streamBody(Supplier<? extends InputStream>)`, with an overload for an exact content length. The JDK connector uses [`BodyPublishers.ofInputStream`](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpRequest.BodyPublishers.html#ofInputStream(java.util.function.Supplier)) for unknown length and [`BodyPublishers.fromPublisher`](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/HttpRequest.BodyPublishers.html#fromPublisher(java.util.concurrent.Flow.Publisher,long)) when a positive exact length is supplied; zero length uses `noBody()`. As with Spring's non-repeatable resource case, the stream supplier must provide a fresh stream if a send is repeated. The connector owns and closes each stream. A local integration test verifies that the server receives initial bytes while the source is still blocked from producing the remainder.
+
 ## Recommendation
 
 - Keep the existing buffered response APIs and make streaming explicit through `InputStream`.
+- Keep buffered request conversion as the default; expose streaming uploads explicitly and document the supplier's repeatability and stream-ownership contract.
 - Add a separate optional integration for adapting the live response stream to `stream-source`'s `Source<T>`. Keep the dependency on `stream-source` out of the core module.
 - Implement SSE as a `Source<ServerSentEvent<T>>` over the live response stream. Validate status and content type before returning it; closing the source must close the stream and underlying response.
 - Reuse the existing converter collection to decode each event's `data` field, including `TypeReference` for parameterized data. Buffer at most one event payload for conversion, not the complete HTTP response.

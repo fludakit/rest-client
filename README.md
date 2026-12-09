@@ -52,6 +52,6 @@ JSON-B is optional: supply its API and a provider in Java SE, or use the ones su
 sh ./mvnw verify
 ```
 
-On Windows, use `.\mvnw.cmd verify`. Run on Java 21 or newer. Tests use a loopback HTTP server and Weld; no external services or containers are required.
+On Windows, use `.\mvnw.cmd verify`. Run on Java 21 or newer. Tests use an embedded Tomcat loopback server and Weld; no external services or containers are required.
 
 See the [documentation](docs/index.md) for [responses and declared types](docs/responses.md), [conversion](docs/conversion.md), and [connectors and CDI](docs/connectors-cdi.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance.

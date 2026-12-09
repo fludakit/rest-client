@@ -28,6 +28,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -141,6 +142,8 @@ final class DefaultRestClient implements RestClient {
         private Object body;
         private Class<?> bodyClass;
         private TypeReference<?> bodyType;
+        private Supplier<? extends InputStream> streamingBody;
+        private long streamingContentLength = -1;
 
         Request(String method) {
             this.method = method;
@@ -221,6 +224,28 @@ final class DefaultRestClient implements RestClient {
             return setBody(body, type.getRawType(), type);
         }
 
+        @Override
+        public RequestSpec streamBody(Supplier<? extends InputStream> bodySupplier) {
+            return setStreamingBody(bodySupplier, -1);
+        }
+
+        @Override
+        public RequestSpec streamBody(Supplier<? extends InputStream> bodySupplier, long contentLength) {
+            if (contentLength < 0) {
+                throw new IllegalArgumentException("contentLength must be non-negative");
+            }
+            return setStreamingBody(bodySupplier, contentLength);
+        }
+
+        private RequestSpec setStreamingBody(Supplier<? extends InputStream> bodySupplier, long contentLength) {
+            streamingBody = Objects.requireNonNull(bodySupplier, "bodySupplier");
+            streamingContentLength = contentLength;
+            body = null;
+            bodyClass = null;
+            bodyType = null;
+            return this;
+        }
+
         private RequestSpec setBody(Object body, Class<?> declaredClass, TypeReference<?> declaredType) {
             Objects.requireNonNull(body, "body");
             if (!RequestTypes.boxed(declaredClass).isInstance(body)) {
@@ -230,6 +255,8 @@ final class DefaultRestClient implements RestClient {
             this.body = body instanceof byte[] bytes ? bytes.clone() : body;
             bodyClass = declaredClass;
             bodyType = declaredType;
+            streamingBody = null;
+            streamingContentLength = -1;
             return this;
         }
 
@@ -254,6 +281,13 @@ final class DefaultRestClient implements RestClient {
             var combined = headerMap();
             combined.putAll(defaults.asMap());
             combined.putAll(headers);
+            if (streamingBody != null) {
+                if (!combined.containsKey("Content-Type")) {
+                    combined.put("Content-Type", List.of(MediaType.APPLICATION_OCTET_STREAM.toString()));
+                }
+                return ClientHttpRequest.streaming(method, target, new HttpHeaders(combined), streamingBody,
+                        streamingContentLength, requestTimeout);
+            }
             var output = new HttpOutputMessage(new HttpHeaders(combined));
             if (body != null) {
                 try {

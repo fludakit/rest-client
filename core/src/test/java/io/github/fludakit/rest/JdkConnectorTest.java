@@ -1,26 +1,27 @@
 package io.github.fludakit.rest;
 
-import com.sun.net.httpserver.HttpServer;
 import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.JdkHttpClientConnector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.InetSocketAddress;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -28,83 +29,69 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Runs {@link JdkHttpClientConnector} against an embedded Tomcat on the loopback interface. The container, not the
+ * connector, owns the server threads: {@link #stop()} releases every latch a handler waits on before closing.
+ */
 class JdkConnectorTest {
 
-    private HttpServer server;
-    private ExecutorService executor;
-    private String base;
+    private static final byte[] CAF_LATIN1 = "café".getBytes(StandardCharsets.ISO_8859_1);
+
     private final AtomicReference<String> received = new AtomicReference<>();
     private final CountDownLatch release = new CountDownLatch(1);
+    private final CountDownLatch uploadRelease = new CountDownLatch(1);
+    private final CountDownLatch uploadFirstChunk = new CountDownLatch(1);
+    private TomcatTestServer server;
+    private String base;
 
     @BeforeEach
     void start() throws Exception {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        executor = Executors.newVirtualThreadPerTaskExecutor();
-        server.setExecutor(executor);
-        server.createContext("/echo", exchange -> {
-            try (exchange) {
-                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-                received.set(exchange.getRequestMethod() + ":" + body);
-                exchange.getResponseHeaders().add("X-Multi", "one");
-                exchange.getResponseHeaders().add("X-Multi", "two");
-                exchange.getResponseHeaders().add("Content-Type", "text/plain; charset=ISO-8859-1");
-                if (exchange.getRequestMethod().equals("HEAD")) {
-                    exchange.sendResponseHeaders(200, -1);
-                    return;
-                }
-                byte[] result = "caf\u00e9".getBytes(StandardCharsets.ISO_8859_1);
-                exchange.sendResponseHeaders(200, result.length);
-                exchange.getResponseBody().write(result);
-            }
+        server = new TomcatTestServer();
+        server.on("/echo", (request, response) -> {
+            String body = new String(request.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            received.set(request.getMethod() + ":" + body);
+            response.addHeader("X-Multi", "one");
+            response.addHeader("X-Multi", "two");
+            TomcatTestServer.respond(response, 200, "text/plain; charset=ISO-8859-1", CAF_LATIN1);
         });
-        server.createContext("/redirect", exchange -> {
-            try (exchange) {
-                exchange.getResponseHeaders().add("Location", "/echo");
-                exchange.sendResponseHeaders(302, -1);
-            }
+        server.on("/redirect", (request, response) -> {
+            response.setHeader("Location", "/echo");
+            TomcatTestServer.respond(response, 302, null, new byte[0]);
         });
-        server.createContext("/error", exchange -> {
-            try (exchange) {
-                exchange.sendResponseHeaders(503, 3);
-                exchange.getResponseBody().write(new byte[]{1, 2, 3});
-            }
+        server.on("/error", (request, response) ->
+                TomcatTestServer.respond(response, 503, null, new byte[]{1, 2, 3}));
+        server.on("/slow", (request, response) -> {
+            TomcatTestServer.await(release);
+            TomcatTestServer.respond(response, 204, null, new byte[0]);
         });
-        server.createContext("/slow", exchange -> {
-            try (exchange) {
-                try {
-                    release.await();
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                }
-                exchange.sendResponseHeaders(204, -1);
-            }
+        server.on("/stream", (request, response) -> {
+            response.setStatus(200);
+            response.setContentType("text/event-stream");
+            response.flushBuffer();
+            OutputStream body = response.getOutputStream();
+            body.write("first\n".getBytes(StandardCharsets.UTF_8));
+            body.flush();
+            TomcatTestServer.await(release);
         });
-        server.createContext("/stream", exchange -> {
-            try (exchange) {
-                exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
-                exchange.sendResponseHeaders(200, 0);
-                exchange.getResponseBody().write("first\n".getBytes(StandardCharsets.UTF_8));
-                exchange.getResponseBody().flush();
-                try {
-                    release.await();
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                }
-            }
+        server.on("/upload-stream", (request, response) -> {
+            InputStream body = request.getInputStream();
+            received.set(new String(body.readNBytes(5), StandardCharsets.UTF_8));
+            uploadFirstChunk.countDown();
+            received.set(received.get() + new String(body.readAllBytes(), StandardCharsets.UTF_8));
+            TomcatTestServer.respond(response, 204, null, new byte[0]);
         });
         server.start();
-        base = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
+        base = server.base();
     }
 
     @AfterEach
     void stop() {
         release.countDown();
+        uploadRelease.countDown();
         if (server != null) {
-            server.stop(0);
-        }
-        if (executor != null) {
-            executor.close();
+            server.close();
         }
     }
 
@@ -114,7 +101,7 @@ class JdkConnectorTest {
             for (String method : List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")) {
                 var response = client.method(method).uri("echo").body("payload").retrieve().toEntity(String.class);
                 assertEquals(method + ":payload", received.get());
-                assertEquals("caf\u00e9", response.body());
+                assertEquals("café", response.body());
                 assertEquals(List.of("one", "two"), response.headers().get("x-multi"));
             }
             assertNull(client.head().uri("echo").retrieve().body(String.class));
@@ -150,6 +137,124 @@ class JdkConnectorTest {
             } finally {
                 release.countDown();
             }
+        }
+    }
+
+    @Test
+    void streamsRequestBodyBeforeTheSupplierFinishesProducingIt() throws Exception {
+        byte[] prefix = new byte[64 * 1024];
+        Arrays.fill(prefix, (byte) 'a');
+        byte[] suffix = "-second".getBytes(StandardCharsets.UTF_8);
+        var sourceClosed = new AtomicBoolean();
+        InputStream source = new InputStream() {
+            private int position;
+
+            @Override
+            public int read() throws IOException {
+                if (position == prefix.length) {
+                    awaitUploadRelease();
+                }
+                if (position == prefix.length + suffix.length) {
+                    return -1;
+                }
+                return position < prefix.length
+                        ? prefix[position++] & 0xff
+                        : suffix[position++ - prefix.length] & 0xff;
+            }
+
+            @Override
+            public int read(byte[] bytes, int offset, int length) throws IOException {
+                if (length == 0) {
+                    return 0;
+                }
+                if (position == prefix.length) {
+                    awaitUploadRelease();
+                }
+                if (position == prefix.length + suffix.length) {
+                    return -1;
+                }
+                byte[] current = position < prefix.length ? prefix : suffix;
+                int currentOffset = position < prefix.length ? position : position - prefix.length;
+                int count = Math.min(length, current.length - currentOffset);
+                System.arraycopy(current, currentOffset, bytes, offset, count);
+                position += count;
+                return count;
+            }
+
+            private void awaitUploadRelease() throws IOException {
+                try {
+                    uploadRelease.await();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Upload interrupted", exception);
+                }
+            }
+
+            @Override
+            public void close() {
+                sourceClosed.set(true);
+            }
+        };
+        try (var client = RestClient.builder().baseUrl(base).build();
+             var sender = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                var upload = sender.submit(() -> client.post().uri("upload-stream")
+                        .streamBody(() -> source)
+                        .retrieve().toBodilessEntity());
+                assertTrue(uploadFirstChunk.await(3, TimeUnit.SECONDS));
+                assertEquals("aaaaa", received.get());
+                uploadRelease.countDown();
+                upload.get(3, TimeUnit.SECONDS);
+                assertTrue(received.get().endsWith("-second"));
+                assertEquals(prefix.length + suffix.length, received.get().length());
+                assertTrue(sourceClosed.get());
+            } finally {
+                uploadRelease.countDown();
+            }
+        }
+    }
+
+    @Test
+    void streamsRequestBodyWithUnknownLength() {
+        try (var client = RestClient.builder().baseUrl(base).build()) {
+            client.post().uri("echo")
+                    .streamBody(() -> new ByteArrayInputStream("streamed".getBytes(StandardCharsets.UTF_8)))
+                    .retrieve().toBodilessEntity();
+            assertEquals("POST:streamed", received.get());
+        }
+    }
+
+    @Test
+    void streamsRequestBodyWithKnownLength() {
+        byte[] body = "known-length".getBytes(StandardCharsets.UTF_8);
+        try (var client = RestClient.builder().baseUrl(base).build()) {
+            client.post().uri("echo")
+                    .streamBody(() -> new ByteArrayInputStream(body), body.length)
+                    .retrieve().toBodilessEntity();
+            assertEquals("POST:known-length", received.get());
+        }
+    }
+
+    @Test
+    void reportsStreamingRequestReadFailuresAndClosesTheStream() {
+        var sourceClosed = new AtomicBoolean();
+        InputStream source = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("source failed");
+            }
+
+            @Override
+            public void close() {
+                sourceClosed.set(true);
+            }
+        };
+        try (var client = RestClient.builder().baseUrl(base).build()) {
+            var failure = assertThrows(RestClientException.class, () -> client.post().uri("echo")
+                    .streamBody(() -> source)
+                    .retrieve().toBodilessEntity());
+            assertEquals(RestClientException.Code.TRANSPORT, failure.getCode());
+            assertTrue(sourceClosed.get());
         }
     }
 

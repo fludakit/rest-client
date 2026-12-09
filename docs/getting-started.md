@@ -95,6 +95,28 @@ The CDI module supplies a default client and closes it when the application shut
 
 Entry points include `get`, `head`, `post`, `put`, `patch`, `delete`, `options`, and `method(String)`. Bodies can be strings, bytes, or values supported by a registered converter.
 
+### Streaming uploads
+
+Use `streamBody` for a large upload. Its supplier must open a fresh stream for each send attempt; the connector closes each stream after sending. Supply an exact byte length when known, or omit it to use an unknown-length request body:
+
+The example uses `java.io.IOException`, `java.io.UncheckedIOException`, `java.nio.file.Files`, and `java.nio.file.Path`.
+
+```java
+Path file = Path.of("archive.bin");
+client.post().uri("uploads")
+        .contentType("application/octet-stream")
+        .streamBody(() -> {
+            try {
+                return Files.newInputStream(file);
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        }, Files.size(file))
+        .retrieve().toBodilessEntity();
+```
+
+The JDK connector streams this body without building a byte array. A custom connector can use `ClientHttpRequest.bodyStream()` to stream it; `body()` intentionally materializes the full payload for compatibility.
+
 ### URI variables
 
 URI variables are encoded as data, including reserved characters and percent signs. Supply a `URI` directly for a pre-encoded URI. Relative paths use standard `URI.resolve` behavior: a base ending in `/v1/` plus `pets` becomes `/v1/pets`; `/pets` replaces the base path, and a base ending in `/v1` treats `v1` as the final replaceable segment. An absolute request URI overrides the base.

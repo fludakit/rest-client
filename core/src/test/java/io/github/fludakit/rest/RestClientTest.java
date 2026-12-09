@@ -7,8 +7,8 @@ import io.github.fludakit.rest.connector.StreamingClientHttpResponse;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
-import java.io.InputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -189,6 +189,35 @@ class RestClientTest {
 
             assertEquals("hello", client.get().uri("/").retrieve().body(String.class));
             assertEquals(1, closed.getLast().get());
+        }
+    }
+
+    @Test
+    void reportsResponseStreamCloseFailures() {
+        var closeFailure = new IOException("close failed");
+        var connector = new HttpClientConnector() {
+            @Override
+            public ClientHttpResponse execute(ClientHttpRequest request) {
+                throw new AssertionError("Streaming execution expected");
+            }
+
+            @Override
+            public StreamingClientHttpResponse executeStreaming(ClientHttpRequest request) {
+                InputStream body = new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8)) {
+                    @Override
+                    public void close() throws IOException {
+                        throw closeFailure;
+                    }
+                };
+                return new StreamingClientHttpResponse(200,
+                        new HttpHeaders(Map.of("Content-Type", List.of("text/plain"))), body);
+            }
+        };
+        try (var client = client(connector)) {
+            var failure = assertThrows(RestClientException.class,
+                    () -> client.get().uri("/").retrieve().body(String.class));
+            assertEquals(RestClientException.Code.TRANSPORT, failure.getCode());
+            assertSame(closeFailure, failure.getCause());
         }
     }
 
