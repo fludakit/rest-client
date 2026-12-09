@@ -199,36 +199,10 @@ public interface RestClient extends AutoCloseable {
     }
 
     /**
-     * Mutable request metadata exposed to a {@link RequestInterceptor}. Header reads return an
-     * immutable snapshot; use the mutation methods to change request headers.
+     * Header configuration view. Reads return an immutable snapshot; use the mutation methods
+     * to change values.
      */
     interface HeadersSpec {
-
-        /**
-         * @return the current HTTP method
-         */
-        String method();
-
-        /**
-         * Replaces the HTTP method.
-         *
-         * @param method an HTTP method token
-         * @return this specification
-         */
-        HeadersSpec method(String method);
-
-        /**
-         * @return the current absolute request URI
-         */
-        URI uri();
-
-        /**
-         * Replaces the request URI.
-         *
-         * @param uri an absolute HTTP(S) URI
-         * @return this specification
-         */
-        HeadersSpec uri(URI uri);
 
         /**
          * @return an immutable snapshot of the current headers
@@ -263,6 +237,47 @@ public interface RestClient extends AutoCloseable {
     }
 
     /**
+     * Mutable request metadata exposed to a {@link RequestInterceptor}.
+     */
+    interface RequestInterceptorSpec extends HeadersSpec {
+
+        /**
+         * @return the current HTTP method
+         */
+        String method();
+
+        /**
+         * Replaces the HTTP method.
+         *
+         * @param method an HTTP method token
+         * @return this specification
+         */
+        RequestInterceptorSpec method(String method);
+
+        /**
+         * @return the current absolute request URI
+         */
+        URI uri();
+
+        /**
+         * Replaces the request URI.
+         *
+         * @param uri an absolute HTTP(S) URI
+         * @return this specification
+         */
+        RequestInterceptorSpec uri(URI uri);
+
+        @Override
+        RequestInterceptorSpec header(String name, String... values);
+
+        @Override
+        RequestInterceptorSpec setHeader(String name, String... values);
+
+        @Override
+        RequestInterceptorSpec removeHeader(String name);
+    }
+
+    /**
      * Applies cross-cutting request behavior before transport execution.
      * Implementations must be thread-safe when their client is shared between threads.
      */
@@ -274,13 +289,13 @@ public interface RestClient extends AutoCloseable {
          *
          * @param request mutable request metadata
          */
-        void intercept(HeadersSpec request);
+        void intercept(RequestInterceptorSpec request);
     }
 
     /**
      * A request that has not been executed. Request specifications are not thread-safe.
      */
-    interface RequestSpec {
+    interface RequestSpec extends HeadersSpec {
 
         /**
          * Sets an absolute or base-relative URI.
@@ -324,7 +339,22 @@ public interface RestClient extends AutoCloseable {
          * @param values header values
          * @return this specification
          */
+        @Override
         RequestSpec header(String name, String... values);
+
+        /**
+         * Configures request headers through this request's mutable header spec.
+         *
+         * @param headersConsumer configures request headers
+         * @return this specification
+         */
+        RequestSpec headers(Consumer<HeadersSpec> headersConsumer);
+
+        @Override
+        RequestSpec setHeader(String name, String... values);
+
+        @Override
+        RequestSpec removeHeader(String name);
 
         /**
          * Sets the {@code Accept} header.

@@ -206,6 +206,29 @@ final class DefaultRestClient implements RestClient {
         }
 
         @Override
+        public HttpHeaders headers() {
+            return new HttpHeaders(headers);
+        }
+
+        @Override
+        public RequestSpec headers(Consumer<HeadersSpec> headersConsumer) {
+            Objects.requireNonNull(headersConsumer, "headersConsumer").accept(this);
+            return this;
+        }
+
+        @Override
+        public RequestSpec setHeader(String name, String... values) {
+            replace(headers, name, values);
+            return this;
+        }
+
+        @Override
+        public RequestSpec removeHeader(String name) {
+            remove(headers, name);
+            return this;
+        }
+
+        @Override
         public RequestSpec accept(String... mediaTypes) {
             Arrays.stream(mediaTypes).forEach(MediaType::parse);
             headers.put("Accept", List.of(String.join(", ", mediaTypes)));
@@ -357,7 +380,7 @@ final class DefaultRestClient implements RestClient {
             return request;
         }
 
-        private static final class MutableRequest implements HeadersSpec {
+        private static final class MutableRequest implements RequestInterceptorSpec {
 
             private String method;
             private URI uri;
@@ -375,7 +398,7 @@ final class DefaultRestClient implements RestClient {
             }
 
             @Override
-            public HeadersSpec method(String method) {
+            public RequestInterceptorSpec method(String method) {
                 if (method == null || !HTTP_METHOD.matcher(method).matches()) {
                     throw new IllegalArgumentException("Invalid HTTP method: " + method);
                 }
@@ -389,7 +412,7 @@ final class DefaultRestClient implements RestClient {
             }
 
             @Override
-            public HeadersSpec uri(URI uri) {
+            public RequestInterceptorSpec uri(URI uri) {
                 this.uri = Objects.requireNonNull(uri, "uri");
                 return this;
             }
@@ -400,26 +423,20 @@ final class DefaultRestClient implements RestClient {
             }
 
             @Override
-            public HeadersSpec header(String name, String... values) {
+            public RequestInterceptorSpec header(String name, String... values) {
                 append(headers, name, values);
                 return this;
             }
 
             @Override
-            public HeadersSpec setHeader(String name, String... values) {
-                Objects.requireNonNull(values, "values");
-                if (values.length == 0) {
-                    return removeHeader(name);
-                }
-                HttpHeaders checked = new HttpHeaders(Map.of(name, List.of(values)));
-                headers.put(name, checked.get(name));
+            public RequestInterceptorSpec setHeader(String name, String... values) {
+                replace(headers, name, values);
                 return this;
             }
 
             @Override
-            public HeadersSpec removeHeader(String name) {
-                HttpHeaders.validateName(name);
-                headers.remove(name);
+            public RequestInterceptorSpec removeHeader(String name) {
+                remove(headers, name);
                 return this;
             }
         }
@@ -755,5 +772,20 @@ final class DefaultRestClient implements RestClient {
         var combined = new ArrayList<>(headers.getOrDefault(name, List.of()));
         combined.addAll(checked.get(name));
         headers.put(name, List.copyOf(combined));
+    }
+
+    private static void replace(Map<String, List<String>> headers, String name, String... values) {
+        Objects.requireNonNull(values, "values");
+        if (values.length == 0) {
+            remove(headers, name);
+            return;
+        }
+        HttpHeaders checked = new HttpHeaders(Map.of(name, List.of(values)));
+        headers.put(name, checked.get(name));
+    }
+
+    private static void remove(Map<String, List<String>> headers, String name) {
+        HttpHeaders.validateName(name);
+        headers.remove(name);
     }
 }

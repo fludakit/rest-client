@@ -160,7 +160,13 @@ class RestClientTest {
                     request.setHeader("X-Tag", "intercepted");
                 })
                 .build()) {
-            client.get().uri("pets").header("X-Request", "yes").retrieve().toBodilessEntity();
+            client.get().uri("pets")
+                    .header("X-Request", "initial")
+                    .headers(headers -> {
+                        assertEquals(List.of("initial"), headers.headers().get("X-Request"));
+                        headers.setHeader("X-Request", "yes").header("X-Request", "extra");
+                    })
+                    .retrieve().toBodilessEntity();
         }
         assertEquals(List.of("first", "second"), order);
         ClientHttpRequest request = connector.requests.getFirst();
@@ -168,7 +174,7 @@ class RestClientTest {
         assertEquals("https://other.test/pets", request.uri().toString());
         assertEquals(List.of("intercepted"), request.headers().get("X-Tag"));
         assertEquals(List.of("first"), request.headers().get("X-Order"));
-        assertEquals(List.of("yes"), request.headers().get("X-Request"));
+        assertEquals(List.of("yes", "extra"), request.headers().get("X-Request"));
     }
 
     @Test

@@ -148,7 +148,21 @@ resolve against the configured base URL, while absolute URIs passed through `uri
 
 ### Headers
 
-Headers are case-insensitive and multi-valued. Request values replace matching defaults; repeated `header` calls append request values. `contentType` and `accept` set representation headers directly.
+Headers are case-insensitive and multi-valued. Request values replace matching defaults; repeated `header` calls
+append request values. `contentType` and `accept` set representation headers directly. Configure several request
+headers through a live `HeadersSpec`, similar to Spring's `RequestHeadersSpec.headers(Consumer)`:
+
+```java
+client.get().uri("pets")
+        .headers(headers -> headers
+                .setHeader("X-Trace-Id", traceId)
+                .header("X-Feature", "one", "two"))
+        .retrieve()
+        .toBodilessEntity();
+```
+
+Calling `headers()` on a `HeadersSpec` reads an immutable snapshot; use the consumer's `header`, `setHeader`, and
+`removeHeader` methods to edit values.
 
 ### Request interceptors
 
