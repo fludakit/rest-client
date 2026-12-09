@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
+import java.util.Objects;
 
 /**
  * Fluent synchronous REST client. Built clients are shareable when supplied extensions are
@@ -35,6 +36,27 @@ public interface RestClient extends AutoCloseable {
      */
     static RestClient create() {
         return builder().build();
+    }
+
+    /**
+     * Starts a URI builder.
+     *
+     * @return a new URI builder
+     */
+    static UriBuilder uriBuilder() {
+        return UriBuilder.create();
+    }
+
+    /**
+     * Starts a configured URI builder.
+     *
+     * @param configurer configures the builder
+     * @return a configured URI builder
+     */
+    static UriBuilder uriBuilder(Consumer<UriBuilder> configurer) {
+        UriBuilder uri = UriBuilder.create();
+        Objects.requireNonNull(configurer, "configurer").accept(uri);
+        return uri;
     }
 
     /**
@@ -217,6 +239,23 @@ public interface RestClient extends AutoCloseable {
          * @return this specification
          */
         RequestSpec uri(String template, Map<String, ?> variables);
+
+        /**
+         * Uses a fluently composed URI. The URI is resolved against the configured base URL
+         * using the same rules as {@link #uri(URI)}.
+         *
+         * @param uri URI builder
+         * @return this specification
+         */
+        RequestSpec uri(UriBuilder uri);
+
+        /**
+         * Configures and uses a URI builder.
+         *
+         * @param configurer configures the URI builder
+         * @return this specification
+         */
+        RequestSpec uri(Consumer<UriBuilder> configurer);
 
         /**
          * Adds a request header.

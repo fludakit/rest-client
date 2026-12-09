@@ -156,6 +156,18 @@ final class DefaultRestClient implements RestClient {
         }
 
         @Override
+        public RequestSpec uri(UriBuilder uri) {
+            return uri(Objects.requireNonNull(uri, "uri").build());
+        }
+
+        @Override
+        public RequestSpec uri(Consumer<UriBuilder> configurer) {
+            UriBuilder uri = UriBuilder.create();
+            Objects.requireNonNull(configurer, "configurer").accept(uri);
+            return uri(uri);
+        }
+
+        @Override
         public RequestSpec uri(String template, Object... variables) {
             Objects.requireNonNull(variables, "variables");
             int[] index = {0};
