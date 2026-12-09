@@ -2,8 +2,10 @@ package io.github.fludakit.rest;
 
 import io.github.fludakit.rest.connector.ClientHttpRequest;
 import io.github.fludakit.rest.connector.HttpClientConnector;
+import io.github.fludakit.rest.connector.StreamingClientHttpResponse;
 import io.github.fludakit.rest.converter.HttpMessageConverter;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
@@ -147,6 +149,15 @@ public interface RestClient extends AutoCloseable {
         Builder defaultHeader(String name, String... values);
 
         /**
+         * Adds an interceptor to the request/response execution chain. Interceptors run in
+         * registration order for every request and may modify the request or returned response.
+         *
+         * @param interceptor interceptor to apply
+         * @return this builder
+         */
+        Builder requestInterceptor(RequestInterceptor interceptor);
+
+        /**
          * Sets the default request timeout.
          *
          * @param timeout a positive duration
@@ -189,9 +200,127 @@ public interface RestClient extends AutoCloseable {
     }
 
     /**
+     * Header configuration view. Reads return an immutable snapshot; use the mutation methods
+     * to change values.
+     */
+    interface HeadersSpec {
+
+        /**
+         * @return an immutable snapshot of the current headers
+         */
+        HttpHeaders headers();
+
+        /**
+         * Appends header values.
+         *
+         * @param name header name
+         * @param values values to append
+         * @return this specification
+         */
+        HeadersSpec header(String name, String... values);
+
+        /**
+         * Replaces the values for a header. Passing no values removes the header.
+         *
+         * @param name header name
+         * @param values replacement values
+         * @return this specification
+         */
+        HeadersSpec setHeader(String name, String... values);
+
+        /**
+         * Removes a header.
+         *
+         * @param name header name
+         * @return this specification
+         */
+        HeadersSpec removeHeader(String name);
+    }
+
+    /**
+     * Mutable request metadata exposed to a {@link RequestInterceptor}.
+     */
+    interface RequestInterceptorSpec extends HeadersSpec {
+
+        /**
+         * @return the current HTTP method
+         */
+        String method();
+
+        /**
+         * Replaces the HTTP method.
+         *
+         * @param method an HTTP method token
+         * @return this specification
+         */
+        RequestInterceptorSpec method(String method);
+
+        /**
+         * @return the current absolute request URI
+         */
+        URI uri();
+
+        /**
+         * Replaces the request URI.
+         *
+         * @param uri an absolute HTTP(S) URI
+         * @return this specification
+         */
+        RequestInterceptorSpec uri(URI uri);
+
+        @Override
+        RequestInterceptorSpec header(String name, String... values);
+
+        @Override
+        RequestInterceptorSpec setHeader(String name, String... values);
+
+        @Override
+        RequestInterceptorSpec removeHeader(String name);
+    }
+
+    /**
+     * Intercepts a request and its response. An interceptor can modify request metadata, delegate
+     * to the next interceptor, and inspect or replace the returned response. Returning without
+     * calling {@code execution.execute()} short-circuits the transport. If an interceptor throws
+     * after execution, it must close any response it received.
+     * Implementations must be thread-safe when their client is shared between threads.
+     */
+    @FunctionalInterface
+    interface RequestInterceptor {
+
+        /**
+         * Intercepts the request and downstream response.
+         *
+         * @param request mutable request metadata
+         * @param execution executes the next interceptor or connector
+         * @return the response to return to the caller
+         * @throws IOException when request or response processing fails
+         * @throws InterruptedException when the calling thread is interrupted
+         */
+        StreamingClientHttpResponse intercept(RequestInterceptorSpec request, RequestExecution execution)
+                throws IOException, InterruptedException;
+    }
+
+    /**
+     * Continues a request through the remaining interceptors and connector.
+     */
+    @FunctionalInterface
+    interface RequestExecution {
+
+        /**
+         * Executes the downstream request chain.
+         *
+         * @return the live response
+         * @throws IOException when transport fails
+         * @throws InterruptedException when the calling thread is interrupted
+         */
+        StreamingClientHttpResponse execute() throws IOException, InterruptedException;
+    }
+
+    /**
      * A request that has not been executed. Request specifications are not thread-safe.
      */
-    interface RequestSpec {
+    interface RequestSpec extends HeadersSpec {
 
         /**
          * Sets an absolute or base-relative URI.
@@ -235,7 +364,22 @@ public interface RestClient extends AutoCloseable {
          * @param values header values
          * @return this specification
          */
+        @Override
         RequestSpec header(String name, String... values);
+
+        /**
+         * Configures request headers through this request's mutable header spec.
+         *
+         * @param headersConsumer configures request headers
+         * @return this specification
+         */
+        RequestSpec headers(Consumer<HeadersSpec> headersConsumer);
+
+        @Override
+        RequestSpec setHeader(String name, String... values);
+
+        @Override
+        RequestSpec removeHeader(String name);
 
         /**
          * Sets the {@code Accept} header.

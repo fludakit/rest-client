@@ -131,4 +131,18 @@ public final class ClientHttpRequest {
     public Duration timeout() {
         return timeout;
     }
+
+    /**
+     * Creates a copy with changed request metadata while preserving the encoded body.
+     *
+     * @param method HTTP method token
+     * @param uri absolute HTTP(S) URI
+     * @param headers request headers
+     * @return a request copy with the supplied metadata
+     */
+    public ClientHttpRequest withMetadata(String method, URI uri, HttpHeaders headers) {
+        return bodySupplier == null
+                ? new ClientHttpRequest(method, uri, headers, body, timeout)
+                : streaming(method, uri, headers, bodySupplier, contentLength, timeout);
+    }
 }

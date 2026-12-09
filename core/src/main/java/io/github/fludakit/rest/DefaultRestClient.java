@@ -45,6 +45,7 @@ final class DefaultRestClient implements RestClient {
     private final HttpClientConnector connector;
     private final boolean owned;
     private final List<HttpMessageConverter> converters;
+    private final List<RequestInterceptor> requestInterceptors;
     private final List<StatusRule> statusRules;
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -53,6 +54,7 @@ final class DefaultRestClient implements RestClient {
         defaults = new HttpHeaders(builder.headers);
         timeout = builder.timeout;
         converters = List.copyOf(builder.converters);
+        requestInterceptors = List.copyOf(builder.requestInterceptors);
         statusRules = List.copyOf(builder.statusRules);
         owned = builder.connector == null;
         connector = owned ? new JdkHttpClientConnector() : builder.connector;
@@ -88,6 +90,7 @@ final class DefaultRestClient implements RestClient {
         private HttpClientConnector connector;
         private final List<HttpMessageConverter> converters = new ArrayList<>(List.of(
                 new ByteArrayHttpMessageConverter(), new StringHttpMessageConverter()));
+        private final List<RequestInterceptor> requestInterceptors = new ArrayList<>();
         private final List<StatusRule> statusRules = new ArrayList<>();
 
         @Override
@@ -101,6 +104,12 @@ final class DefaultRestClient implements RestClient {
         @Override
         public Builder defaultHeader(String name, String... values) {
             append(headers, name, values);
+            return this;
+        }
+
+        @Override
+        public Builder requestInterceptor(RequestInterceptor interceptor) {
+            requestInterceptors.add(Objects.requireNonNull(interceptor, "interceptor"));
             return this;
         }
 
@@ -197,6 +206,29 @@ final class DefaultRestClient implements RestClient {
         }
 
         @Override
+        public HttpHeaders headers() {
+            return new HttpHeaders(headers);
+        }
+
+        @Override
+        public RequestSpec headers(Consumer<HeadersSpec> headersConsumer) {
+            Objects.requireNonNull(headersConsumer, "headersConsumer").accept(this);
+            return this;
+        }
+
+        @Override
+        public RequestSpec setHeader(String name, String... values) {
+            replace(headers, name, values);
+            return this;
+        }
+
+        @Override
+        public RequestSpec removeHeader(String name) {
+            remove(headers, name);
+            return this;
+        }
+
+        @Override
         public RequestSpec accept(String... mediaTypes) {
             Arrays.stream(mediaTypes).forEach(MediaType::parse);
             headers.put("Accept", List.of(String.join(", ", mediaTypes)));
@@ -277,7 +309,8 @@ final class DefaultRestClient implements RestClient {
         public <T> T exchange(ExchangeFunction<T> exchange) {
             Objects.requireNonNull(exchange, "exchange");
             ClientHttpRequest request = prepare();
-            return exchange.exchange(request, execute(request));
+            ExecutedResponse response = execute(request);
+            return exchange.exchange(response.request(), response.response());
         }
 
         private ClientHttpRequest prepare() {
@@ -338,10 +371,22 @@ final class DefaultRestClient implements RestClient {
         }
     }
 
-    private Response execute(ClientHttpRequest request) {
+    private ExecutedResponse execute(ClientHttpRequest request) {
+        ExecutedStreamingResponse response = executeStreaming(request);
+        return new ExecutedResponse(response.request(), buffer(response.response()));
+    }
+
+    private ExecutedStreamingResponse executeStreaming(ClientHttpRequest request) {
         checkOpen();
         try {
-            return new BufferedResponse(connector.execute(request), request.method());
+            MutableRequest mutable = new MutableRequest(request);
+            StreamingClientHttpResponse response = invokeInterceptors(0, mutable);
+            ClientHttpRequest executedRequest = mutable.executedRequest == null
+                    ? mutable.toRequest()
+                    : mutable.executedRequest;
+            String method = mutable.executedRequest == null ? mutable.method : mutable.executedRequest.method();
+            return new ExecutedStreamingResponse(executedRequest,
+                    new StreamingResponse(Objects.requireNonNull(response, "interceptor response"), method));
         } catch (HttpTimeoutException exception) {
             throw new RestClientException(RestClientException.Code.TIMEOUT, "HTTP request timed out", exception);
         } catch (InterruptedException exception) {
@@ -352,17 +397,93 @@ final class DefaultRestClient implements RestClient {
         }
     }
 
-    private StreamingResponse executeStreaming(ClientHttpRequest request) {
-        checkOpen();
+    private StreamingClientHttpResponse invokeInterceptors(int index, MutableRequest request)
+            throws IOException, InterruptedException {
+        if (index == requestInterceptors.size()) {
+            ClientHttpRequest encoded = request.toRequest();
+            request.executedRequest = encoded;
+            return connector.executeStreaming(encoded);
+        }
+
+        var downstreamResponses = new ArrayList<StreamingClientHttpResponse>();
         try {
-            return new StreamingResponse(connector.executeStreaming(request), request.method());
-        } catch (HttpTimeoutException exception) {
-            throw new RestClientException(RestClientException.Code.TIMEOUT, "HTTP request timed out", exception);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new RestClientException(RestClientException.Code.INTERRUPTED, "HTTP request interrupted", exception);
-        } catch (IOException exception) {
-            throw new RestClientException(RestClientException.Code.TRANSPORT, "HTTP transport failed", exception);
+            StreamingClientHttpResponse response = requestInterceptors.get(index).intercept(request, () -> {
+                StreamingClientHttpResponse downstream = invokeInterceptors(index + 1, request);
+                downstreamResponses.add(downstream);
+                return downstream;
+            });
+            return Objects.requireNonNull(response, "request interceptor returned null");
+        } catch (IOException | InterruptedException | RuntimeException | Error failure) {
+            downstreamResponses.forEach(response -> closeAfterFailure(response, failure));
+            throw failure;
+        }
+    }
+
+    private static final class MutableRequest implements RequestInterceptorSpec {
+
+        private final ClientHttpRequest original;
+        private final Map<String, List<String>> headers = headerMap();
+        private String method;
+        private URI uri;
+        private ClientHttpRequest executedRequest;
+
+        MutableRequest(ClientHttpRequest original) {
+            this.original = original;
+            method = original.method();
+            uri = original.uri();
+            headers.putAll(original.headers().asMap());
+        }
+
+        @Override
+        public String method() {
+            return method;
+        }
+
+        @Override
+        public RequestInterceptorSpec method(String method) {
+            if (method == null || !HTTP_METHOD.matcher(method).matches()) {
+                throw new IllegalArgumentException("Invalid HTTP method: " + method);
+            }
+            this.method = method;
+            return this;
+        }
+
+        @Override
+        public URI uri() {
+            return uri;
+        }
+
+        @Override
+        public RequestInterceptorSpec uri(URI uri) {
+            this.uri = Objects.requireNonNull(uri, "uri");
+            return this;
+        }
+
+        @Override
+        public HttpHeaders headers() {
+            return new HttpHeaders(headers);
+        }
+
+        @Override
+        public RequestInterceptorSpec header(String name, String... values) {
+            append(headers, name, values);
+            return this;
+        }
+
+        @Override
+        public RequestInterceptorSpec setHeader(String name, String... values) {
+            replace(headers, name, values);
+            return this;
+        }
+
+        @Override
+        public RequestInterceptorSpec removeHeader(String name) {
+            remove(headers, name);
+            return this;
+        }
+
+        ClientHttpRequest toRequest() {
+            return original.withMetadata(method, uri, new HttpHeaders(headers));
         }
     }
 
@@ -383,7 +504,9 @@ final class DefaultRestClient implements RestClient {
 
         private Response response() {
             ClientHttpRequest encoded = request.prepare();
-            StreamingResponse response = executeStreaming(encoded);
+            ExecutedStreamingResponse executed = executeStreaming(encoded);
+            encoded = executed.request();
+            StreamingResponse response = executed.response();
             try {
                 for (var rule : handlers) {
                     if (rule.predicate.test(response.statusCode())) {
@@ -633,9 +756,23 @@ final class DefaultRestClient implements RestClient {
         }
     }
 
+    private static void closeAfterFailure(StreamingClientHttpResponse response, Throwable failure) {
+        try {
+            response.close();
+        } catch (IOException closeFailure) {
+            failure.addSuppressed(closeFailure);
+        }
+    }
+
     private static RestClientException transportReadFailure(IOException cause) {
         return new RestClientException(RestClientException.Code.TRANSPORT,
                 "Failed while reading HTTP response body", cause);
+    }
+
+    private record ExecutedResponse(ClientHttpRequest request, Response response) {
+    }
+
+    private record ExecutedStreamingResponse(ClientHttpRequest request, StreamingResponse response) {
     }
 
     private record StatusRule(IntPredicate predicate, StatusHandler handler) {
@@ -668,5 +805,20 @@ final class DefaultRestClient implements RestClient {
         var combined = new ArrayList<>(headers.getOrDefault(name, List.of()));
         combined.addAll(checked.get(name));
         headers.put(name, List.copyOf(combined));
+    }
+
+    private static void replace(Map<String, List<String>> headers, String name, String... values) {
+        Objects.requireNonNull(values, "values");
+        if (values.length == 0) {
+            remove(headers, name);
+            return;
+        }
+        HttpHeaders checked = new HttpHeaders(Map.of(name, List.of(values)));
+        headers.put(name, checked.get(name));
+    }
+
+    private static void remove(Map<String, List<String>> headers, String name) {
+        HttpHeaders.validateName(name);
+        headers.remove(name);
     }
 }
