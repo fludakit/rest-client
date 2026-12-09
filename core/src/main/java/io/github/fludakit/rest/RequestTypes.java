@@ -54,7 +54,7 @@ final class RequestTypes {
         return URI.create(expanded.toString());
     }
 
-    private static String encode(String value) {
+    static String encode(String value) {
         var encoded = new StringBuilder();
         for (byte unit : value.getBytes(StandardCharsets.UTF_8)) {
             int character = unit & 255;

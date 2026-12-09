@@ -121,6 +121,31 @@ The JDK connector streams this body without building a byte array. A custom conn
 
 URI variables are encoded as data, including reserved characters and percent signs. Supply a `URI` directly for a pre-encoded URI. Relative paths use standard `URI.resolve` behavior: a base ending in `/v1/` plus `pets` becomes `/v1/pets`; `/pets` replaces the base path, and a base ending in `/v1` treats `v1` as the final replaceable segment. An absolute request URI overrides the base.
 
+### URI builder
+
+Like Spring's `RestClient`, the URI overload accepts a function that configures a URI builder and returns the built URI.
+Use `path` for slash-delimited path data, `pathSegment` for individual segments, and `queryParam` for query values:
+
+```java
+client.get()
+        .uri(builder -> builder
+                .path("users/")
+                .pathSegment("a/b")
+                .queryParam("q", "茶 &+")
+                .queryParam("tag", "one", "two")
+                .queryParam("empty", "")
+                .build())
+        .retrieve()
+        .toBodilessEntity();
+```
+
+Each path segment and each parameter name/value is encoded as data, so reserved characters and Unicode are encoded
+once. Use `uri(URI)` when passing an already-encoded URI; it is not encoded again. Repeated `queryParam` calls or
+multiple values produce repeated names. A null or empty value produces `name=`.
+
+The resulting URI follows the same base-relative and absolute composition rules as `uri(URI)`: relative builders
+resolve against the configured base URL, while absolute URIs passed through `uri(URI)` override the base.
+
 ### Headers
 
 Headers are case-insensitive and multi-valued. Request values replace matching defaults; repeated `header` calls append request values. `contentType` and `accept` set representation headers directly.

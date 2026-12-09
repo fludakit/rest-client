@@ -88,6 +88,34 @@ class RestClientTest {
     }
 
     @Test
+    void buildsEncodedUrisWithRepeatedQueryParameters() {
+        var connector = new RecordingConnector();
+        try (var client = client(connector)) {
+            client.get().uri(builder -> builder
+                            .path("users/")
+                            .pathSegment("a/b")
+                            .queryParam("q", "茶 &+")
+                            .queryParam("tag", "one", "two")
+                            .queryParam("empty", "")
+                            .queryParam("items", List.of("x/y", "你好"))
+                            .build())
+                    .retrieve().toBodilessEntity();
+            assertEquals(
+                    "https://example.test/api/users/a%2Fb?q=%E8%8C%B6%20%26%2B&tag=one&tag=two&empty=&items=x%2Fy&items=%E4%BD%A0%E5%A5%BD",
+                    connector.requests.getLast().uri().toString());
+
+            client.get().uri(builder -> builder.pathSegment("detail").queryParam("q", "x/y").build())
+                    .retrieve().toBodilessEntity();
+            assertEquals("https://example.test/api/detail?q=x%2Fy",
+                    connector.requests.getLast().uri().toString());
+
+            client.get().uri(URI.create("pets/already%20built?one=a%2Fb")).retrieve().toBodilessEntity();
+            assertEquals("https://example.test/api/pets/already%20built?one=a%2Fb",
+                    connector.requests.getLast().uri().toString());
+        }
+    }
+
+    @Test
     void copiesBuilderSettingsAndIsolatesRequests() {
         var connector = new RecordingConnector();
         var builder = RestClient.builder().baseUrl("https://example.test/").connector(connector)
