@@ -113,6 +113,19 @@ class RestClientTest {
                     .retrieve().toBodilessEntity();
             assertEquals("https://other.test/v1/pets/detail",
                     connector.requests.getLast().uri().toString());
+
+            client.get().uri(UriBuilder.from(URI.create("https://other.test"))
+                            .path("detail")
+                            .queryParam("existing", "one", null))
+                    .retrieve().toBodilessEntity();
+            assertEquals("https://other.test/detail?existing=one&existing=",
+                    connector.requests.getLast().uri().toString());
+
+            client.get().uri(UriBuilder.from(URI.create("pets/already%20built?one=a%2Fb"))
+                            .queryParam("two", "c/d"))
+                    .retrieve().toBodilessEntity();
+            assertEquals("https://example.test/api/pets/already%20built?one=a%2Fb&two=c%2Fd",
+                    connector.requests.getLast().uri().toString());
         }
     }
 

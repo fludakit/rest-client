@@ -1,7 +1,6 @@
 package io.github.fludakit.rest;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -21,19 +20,42 @@ public final class UriBuilder {
         this.template = Objects.requireNonNull(template, "template");
     }
 
+    /**
+     * Starts building from an already-encoded URI.
+     *
+     * @param uri URI whose path, query, and fragment are preserved
+     * @return a new URI builder
+     */
     public static UriBuilder from(URI uri) {
         return new UriBuilder(uri);
     }
 
+    /**
+     * Starts building from an already-encoded URI string.
+     *
+     * @param uri URI string whose path, query, and fragment are preserved
+     * @return a new URI builder
+     */
     public static UriBuilder from(String uri) {
         URI parsed = URI.create(Objects.requireNonNull(uri, "uri"));
         return from(parsed);
     }
 
+    /**
+     * Starts building a relative URI.
+     *
+     * @return a new URI builder
+     */
     public static UriBuilder create() {
         return from(URI.create(""));
     }
 
+    /**
+     * Appends encoded path segments.
+     *
+     * @param segments segment values
+     * @return this builder
+     */
     public UriBuilder path(String... segments) {
         Objects.requireNonNull(segments, "segments");
         for (String segment : segments) {
@@ -42,14 +64,14 @@ public final class UriBuilder {
         return this;
     }
 
-    public UriBuilder pathSegment(String segment) {
-        return path(segment);
-    }
-
-    public UriBuilder segment(String segment) {
-        return path(segment);
-    }
-
+    /**
+     * Appends one or more values for a query parameter. A null or empty value list produces
+     * {@code name=}; a null value is also encoded as an empty value.
+     *
+     * @param name parameter name
+     * @param values parameter values
+     * @return this builder
+     */
     public UriBuilder queryParam(String name, Object... values) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(values, "values");
@@ -70,6 +92,13 @@ public final class UriBuilder {
         return this;
     }
 
+    /**
+     * Appends values for a query parameter. An empty iterable produces {@code name=}.
+     *
+     * @param name parameter name
+     * @param values parameter values
+     * @return this builder
+     */
     public UriBuilder queryParams(String name, Iterable<?> values) {
         Objects.requireNonNull(values, "values");
         boolean found = false;
@@ -85,6 +114,11 @@ public final class UriBuilder {
         return this;
     }
 
+    /**
+     * Builds the composed URI without further encoding the preserved URI components.
+     *
+     * @return the composed URI
+     */
     public URI build() {
         String rawPath = template.getRawPath();
         if (rawPath == null) {
@@ -95,9 +129,11 @@ public final class UriBuilder {
             if (resultPath.length() == 0 || resultPath.charAt(resultPath.length() - 1) != '/') {
                 if (resultPath.length() > 0) {
                     resultPath.append('/');
+                } else if (template.getRawAuthority() != null) {
+                    resultPath.append('/');
                 }
             }
-            resultPath.append(encodeSegment(segment));
+            resultPath.append(segment.isEmpty() ? "" : RequestTypes.encode(segment));
         }
 
         String rawQuery = template.getRawQuery();
@@ -106,9 +142,9 @@ public final class UriBuilder {
             if (!resultQuery.isEmpty()) {
                 resultQuery.append('&');
             }
-            resultQuery.append(encode(parameter.name()))
+            resultQuery.append(RequestTypes.encode(parameter.name()))
                     .append('=')
-                    .append(encode(parameter.value()));
+                    .append(RequestTypes.encode(parameter.value()));
         }
         var result = new StringBuilder();
         if (template.getScheme() != null) {
@@ -125,35 +161,6 @@ public final class UriBuilder {
             result.append('#').append(template.getRawFragment());
         }
         return URI.create(result.toString());
-    }
-
-    public URI toUri() {
-        return build();
-    }
-
-    private static String encodeSegment(String value) {
-        if (value.isEmpty()) {
-            return "";
-        }
-        return encode(value);
-    }
-
-    private static String encode(String value) {
-        var encoded = new StringBuilder();
-        for (byte unit : value.getBytes(StandardCharsets.UTF_8)) {
-            int character = unit & 255;
-            if (character >= 'a' && character <= 'z'
-                    || character >= 'A' && character <= 'Z'
-                    || character >= '0' && character <= '9'
-                    || "-._~".indexOf(character) >= 0) {
-                encoded.append((char) character);
-            } else {
-                encoded.append('%')
-                        .append("0123456789ABCDEF".charAt(character >>> 4))
-                        .append("0123456789ABCDEF".charAt(character & 15));
-            }
-        }
-        return encoded.toString();
     }
 
     private record QueryParameter(String name, String value) {
