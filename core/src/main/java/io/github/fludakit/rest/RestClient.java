@@ -147,6 +147,16 @@ public interface RestClient extends AutoCloseable {
         Builder defaultHeader(String name, String... values);
 
         /**
+         * Adds a request interceptor. Interceptors run in registration order for every request,
+         * after request encoding and before the connector executes it. If an interceptor throws,
+         * the request is aborted and the exception is propagated.
+         *
+         * @param interceptor interceptor to apply
+         * @return this builder
+         */
+        Builder requestInterceptor(RequestInterceptor interceptor);
+
+        /**
          * Sets the default request timeout.
          *
          * @param timeout a positive duration
@@ -186,6 +196,85 @@ public interface RestClient extends AutoCloseable {
          * @return a new client
          */
         RestClient build();
+    }
+
+    /**
+     * Mutable request metadata exposed to a {@link RequestInterceptor}. Header reads return an
+     * immutable snapshot; use the mutation methods to change request headers.
+     */
+    interface HeadersSpec {
+
+        /**
+         * @return the current HTTP method
+         */
+        String method();
+
+        /**
+         * Replaces the HTTP method.
+         *
+         * @param method an HTTP method token
+         * @return this specification
+         */
+        HeadersSpec method(String method);
+
+        /**
+         * @return the current absolute request URI
+         */
+        URI uri();
+
+        /**
+         * Replaces the request URI.
+         *
+         * @param uri an absolute HTTP(S) URI
+         * @return this specification
+         */
+        HeadersSpec uri(URI uri);
+
+        /**
+         * @return an immutable snapshot of the current headers
+         */
+        HttpHeaders headers();
+
+        /**
+         * Appends header values.
+         *
+         * @param name header name
+         * @param values values to append
+         * @return this specification
+         */
+        HeadersSpec header(String name, String... values);
+
+        /**
+         * Replaces the values for a header. Passing no values removes the header.
+         *
+         * @param name header name
+         * @param values replacement values
+         * @return this specification
+         */
+        HeadersSpec setHeader(String name, String... values);
+
+        /**
+         * Removes a header.
+         *
+         * @param name header name
+         * @return this specification
+         */
+        HeadersSpec removeHeader(String name);
+    }
+
+    /**
+     * Applies cross-cutting request behavior before transport execution.
+     * Implementations must be thread-safe when their client is shared between threads.
+     */
+    @FunctionalInterface
+    interface RequestInterceptor {
+
+        /**
+         * Inspects or modifies request method, URI, and headers.
+         *
+         * @param request mutable request metadata
+         */
+        void intercept(HeadersSpec request);
     }
 
     /**

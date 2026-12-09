@@ -150,6 +150,28 @@ resolve against the configured base URL, while absolute URIs passed through `uri
 
 Headers are case-insensitive and multi-valued. Request values replace matching defaults; repeated `header` calls append request values. `contentType` and `accept` set representation headers directly.
 
+### Request interceptors
+
+Register interceptors on the builder for cross-cutting request behavior. They run in registration order after request
+preparation and before the connector executes it. The `HeadersSpec` exposes the
+current method, resolved URI, and an immutable header snapshot, with methods to mutate them:
+
+```java
+RestClient client = RestClient.builder()
+        .baseUrl("https://api.example.com/")
+        .requestInterceptor(request -> {
+            request.header("X-Trace-Id", traceId);
+            if (request.uri().getPath().startsWith("/admin/")) {
+                request.header("Authorization", "Bearer " + token);
+            }
+        })
+        .build();
+```
+
+Interceptors may also replace the method or URI, replace a header with `setHeader`, or remove one. Exceptions are
+propagated and prevent the connector from being called. Registering an interceptor from a CDI
+`RestClientCustomizer` works the same way; use one customizer when multiple interceptors need a specific order.
+
 ### Execution and timeouts
 
 `retrieve()` only builds a specification. A terminal method sends one request; invoking another terminal method sends a new request. Reuse clients across threads, but keep builders and request specifications local. Avoid mutating request body objects while a request is executing.

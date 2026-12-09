@@ -67,6 +67,7 @@ class RestClientProducerTest {
             ClientHttpRequest request = EndpointCustomizer.capture.request;
             assertEquals("https://example.test/pets", request.uri().toString());
             assertEquals(List.of("one"), request.headers().get("X-Trace"));
+            assertEquals(List.of("yes"), request.headers().get("X-Intercepted"));
             assertEquals(List.of("yes"), request.headers().get("X-Qualified"));
         }
     }
@@ -187,7 +188,8 @@ class RestClientProducerTest {
     public static class HeaderCustomizer implements RestClientCustomizer {
         @Override
         public void customize(RestClient.Builder builder) {
-            builder.defaultHeader("X-Trace", "one");
+            builder.defaultHeader("X-Trace", "one")
+                    .requestInterceptor(request -> request.header("X-Intercepted", "yes"));
         }
     }
 

@@ -138,6 +138,60 @@ class RestClientTest {
     }
 
     @Test
+    void appliesRequestInterceptorsInOrderAndAllowsRequestMutation() {
+        var connector = new RecordingConnector();
+        var order = new ArrayList<String>();
+        try (var client = RestClient.builder()
+                .baseUrl("https://example.test/api/")
+                .defaultHeader("X-Tag", "default")
+                .connector(connector)
+                .requestInterceptor(request -> {
+                    order.add("first");
+                    assertEquals("GET", request.method());
+                    assertEquals("https://example.test/api/pets", request.uri().toString());
+                    request.method("PATCH")
+                            .uri(URI.create("https://other.test/pets"))
+                            .header("X-Order", "first");
+                })
+                .requestInterceptor(request -> {
+                    order.add("second");
+                    assertEquals("PATCH", request.method());
+                    assertEquals(List.of("default"), request.headers().get("X-Tag"));
+                    request.setHeader("X-Tag", "intercepted");
+                })
+                .build()) {
+            client.get().uri("pets").header("X-Request", "yes").retrieve().toBodilessEntity();
+        }
+        assertEquals(List.of("first", "second"), order);
+        ClientHttpRequest request = connector.requests.getFirst();
+        assertEquals("PATCH", request.method());
+        assertEquals("https://other.test/pets", request.uri().toString());
+        assertEquals(List.of("intercepted"), request.headers().get("X-Tag"));
+        assertEquals(List.of("first"), request.headers().get("X-Order"));
+        assertEquals(List.of("yes"), request.headers().get("X-Request"));
+    }
+
+    @Test
+    void requestInterceptorFailurePreventsTransportExecution() {
+        var sends = new AtomicInteger();
+        var failure = new IllegalStateException("interceptor failed");
+        try (var client = RestClient.builder()
+                .baseUrl("https://example.test/")
+                .connector(request -> {
+                    sends.incrementAndGet();
+                    return response(200, "text/plain", "unexpected");
+                })
+                .requestInterceptor(request -> {
+                    throw failure;
+                })
+                .build()) {
+            assertSame(failure, assertThrows(IllegalStateException.class,
+                    () -> client.get().uri("pets").retrieve().body(String.class)));
+        }
+        assertEquals(0, sends.get());
+    }
+
+    @Test
     void handlesStatusInRequestThenDefaultOrderAndPreservesErrors() {
         var connector = new RecordingConnector();
         connector.response = response(422, "text/plain", "invalid");

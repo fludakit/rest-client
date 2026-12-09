@@ -45,6 +45,7 @@ final class DefaultRestClient implements RestClient {
     private final HttpClientConnector connector;
     private final boolean owned;
     private final List<HttpMessageConverter> converters;
+    private final List<RequestInterceptor> requestInterceptors;
     private final List<StatusRule> statusRules;
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -53,6 +54,7 @@ final class DefaultRestClient implements RestClient {
         defaults = new HttpHeaders(builder.headers);
         timeout = builder.timeout;
         converters = List.copyOf(builder.converters);
+        requestInterceptors = List.copyOf(builder.requestInterceptors);
         statusRules = List.copyOf(builder.statusRules);
         owned = builder.connector == null;
         connector = owned ? new JdkHttpClientConnector() : builder.connector;
@@ -88,6 +90,7 @@ final class DefaultRestClient implements RestClient {
         private HttpClientConnector connector;
         private final List<HttpMessageConverter> converters = new ArrayList<>(List.of(
                 new ByteArrayHttpMessageConverter(), new StringHttpMessageConverter()));
+        private final List<RequestInterceptor> requestInterceptors = new ArrayList<>();
         private final List<StatusRule> statusRules = new ArrayList<>();
 
         @Override
@@ -101,6 +104,12 @@ final class DefaultRestClient implements RestClient {
         @Override
         public Builder defaultHeader(String name, String... values) {
             append(headers, name, values);
+            return this;
+        }
+
+        @Override
+        public Builder requestInterceptor(RequestInterceptor interceptor) {
+            requestInterceptors.add(Objects.requireNonNull(interceptor, "interceptor"));
             return this;
         }
 
@@ -293,7 +302,8 @@ final class DefaultRestClient implements RestClient {
                 if (!combined.containsKey("Content-Type")) {
                     combined.put("Content-Type", List.of(MediaType.APPLICATION_OCTET_STREAM.toString()));
                 }
-                return ClientHttpRequest.streaming(method, target, new HttpHeaders(combined), streamingBody,
+                MutableRequest request = intercept(method, target, new HttpHeaders(combined));
+                return ClientHttpRequest.streaming(request.method(), request.uri(), request.headers(), streamingBody,
                         streamingContentLength, requestTimeout);
             }
             var output = new HttpOutputMessage(new HttpHeaders(combined));
@@ -330,11 +340,88 @@ final class DefaultRestClient implements RestClient {
                     throw conversion("Could not encode request body", exception);
                 }
             }
-            return new ClientHttpRequest(method, target, output.headers(), output.bytes(), requestTimeout);
+            MutableRequest request = intercept(method, target, output.headers());
+            return new ClientHttpRequest(request.method(), request.uri(), request.headers(),
+                    output.bytes(), requestTimeout);
         }
 
         private String bodyTypeName() {
             return bodyType == null ? bodyClass.getTypeName() : bodyType.getType().getTypeName();
+        }
+
+        private MutableRequest intercept(String method, URI uri, HttpHeaders headers) {
+            MutableRequest request = new MutableRequest(method, uri, headers);
+            for (RequestInterceptor interceptor : requestInterceptors) {
+                interceptor.intercept(request);
+            }
+            return request;
+        }
+
+        private static final class MutableRequest implements HeadersSpec {
+
+            private String method;
+            private URI uri;
+            private final Map<String, List<String>> headers = headerMap();
+
+            MutableRequest(String method, URI uri, HttpHeaders headers) {
+                this.method = method;
+                this.uri = uri;
+                this.headers.putAll(headers.asMap());
+            }
+
+            @Override
+            public String method() {
+                return method;
+            }
+
+            @Override
+            public HeadersSpec method(String method) {
+                if (method == null || !HTTP_METHOD.matcher(method).matches()) {
+                    throw new IllegalArgumentException("Invalid HTTP method: " + method);
+                }
+                this.method = method;
+                return this;
+            }
+
+            @Override
+            public URI uri() {
+                return uri;
+            }
+
+            @Override
+            public HeadersSpec uri(URI uri) {
+                this.uri = Objects.requireNonNull(uri, "uri");
+                return this;
+            }
+
+            @Override
+            public HttpHeaders headers() {
+                return new HttpHeaders(headers);
+            }
+
+            @Override
+            public HeadersSpec header(String name, String... values) {
+                append(headers, name, values);
+                return this;
+            }
+
+            @Override
+            public HeadersSpec setHeader(String name, String... values) {
+                Objects.requireNonNull(values, "values");
+                if (values.length == 0) {
+                    return removeHeader(name);
+                }
+                HttpHeaders checked = new HttpHeaders(Map.of(name, List.of(values)));
+                headers.put(name, checked.get(name));
+                return this;
+            }
+
+            @Override
+            public HeadersSpec removeHeader(String name) {
+                HttpHeaders.validateName(name);
+                headers.remove(name);
+                return this;
+            }
         }
     }
 
